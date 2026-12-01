@@ -11,7 +11,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyFileVersion("0.1.2.1")]
+[assembly: System.Reflection.AssemblyFileVersion("0.1.2.4")]
 
 namespace WindowShelf {
 static class Native {
@@ -294,8 +294,6 @@ class ShelfForm : Form {
     WindowCatalog catalog=new WindowCatalog();
     List<ShelfRow> rows=new List<ShelfRow>();
     System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
-    readonly System.Windows.Forms.Timer singleClickTimer=new System.Windows.Forms.Timer();
-    WindowItem pendingActivation;
     string pressedWindowId,firstClickId;
     bool doubleClickOnWindow;
     Native.WinEventHandler shellEventHandler;
@@ -313,7 +311,6 @@ class ShelfForm : Form {
         Text="Window Shelf · 窗口侧栏";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=Program.UiVerification;TopMost=true;AutoScaleMode=AutoScaleMode.None;BackColor=C(settings.Colors.Background,"#F3F4F6");
         SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.UserPaint|ControlStyles.ResizeRedraw,true);
         SetStyle(ControlStyles.StandardDoubleClick,true);
-        singleClickTimer.Tick+=delegate{CompleteSingleClick();};
         SetFonts(1);MinimumSize=new Size(70,90);KeyPreview=true;
         tip.InitialDelay=500;tip.ReshowDelay=150;tip.AutoPopDelay=12000;
         MouseWheel+=delegate(object s,MouseEventArgs e){ScrollAt(e.Location,-e.Delta/120*rowHeight*3);};
@@ -509,8 +506,6 @@ class ShelfForm : Form {
         var window=WindowAt(e.Location);
         pressedWindowId=window==null?null:window.Id;
         doubleClickOnWindow=e.Button==MouseButtons.Left&&e.Clicks==2&&pressedWindowId!=null&&pressedWindowId==firstClickId;
-        if(doubleClickOnWindow)CancelSingleClick();
-        else CompleteSingleClick();
         firstClickId=null;
         down=-1;dragged=false;
         if(e.Button!=MouseButtons.Left||e.Y<headerHeight)return;
@@ -540,22 +535,13 @@ class ShelfForm : Form {
         }else if(CloseRect(row).Contains(e.Location)){
             if(pressedWindowId==null)CloseWindow(row.Window);
         }else if(row.Window.Id==pressedWindowId&&IsCurrentWindow(row.Window)){
-            if(doubleClickOnWindow||ShouldMinimize(Native.IsIconic(row.Window.Handle),IsForeground(row.Window))){
+            if(doubleClickOnWindow){
                 Native.ShowWindowAsync(row.Window.Handle,6);
             }else{
-                // Wait for the second press before bringing a background or minimized window forward.
-                pendingActivation=row.Window;
-                singleClickTimer.Interval=SystemInformation.DoubleClickTime;
-                singleClickTimer.Start();
+                ActivateWindow(row.Window);
             }
             firstClickId=doubleClickOnWindow?null:row.Window.Id;
         }
-    }
-    void CancelSingleClick(){singleClickTimer.Stop();pendingActivation=null;}
-    void CompleteSingleClick(){
-        var window=pendingActivation;
-        CancelSingleClick();
-        if(window!=null&&IsCurrentWindow(window)&&!paused&&Visible)BringWindowForward(window);
     }
     static bool IsCurrentWindow(WindowItem w){return Native.IsWindow(w.Handle)&&Native.Pid(w.Handle)==w.Pid;}
     static bool IsForeground(WindowItem w){return Native.GetAncestor(Native.GetForegroundWindow(),3)==w.Handle;}
@@ -587,17 +573,41 @@ class ShelfForm : Form {
         Controls.Remove(control);control.Dispose();finishingEdit=false;Invalidate();
     }
     ContextMenuStrip MakeMenu(){var m=new ContextMenuStrip{Font=new Font("Microsoft YaHei UI",10)};m.Opened+=delegate{openMenus++;};m.Closed+=delegate{openMenus=Math.Max(0,openMenus-1);};return m;}
-    void ShowRowMenu(ShelfRow r,Point p){var m=MakeMenu();m.Items.Add("重命名…",null,delegate{Rename(r);});m.Items.Add(r.Header?"恢复应用名称":"恢复原标题（持续跟随）",null,delegate{if(r.Header)Model.Pref.GroupAliases.Remove(r.Group);else Model.Alias(r.Window,null);Save();Invalidate();});
-        m.Items.Add(new ToolStripSeparator());if(r.Header)m.Items.Add(Model.Pref.Collapsed.Contains(r.Group)?"展开":"折叠",null,delegate{Model.Fold(r.Group);Save();BuildRows();Invalidate();});
+    void ShowShelfMenu(ContextMenuStrip menu,Point screenPoint){
+        // A normal row click preserves focus. A context menu needs a foreground
+        // owner so Windows can dismiss it when the next click goes to another app.
+        if(Visible){
+            Native.SetForegroundWindow(Handle);
+            menu.Show(this,PointToClient(screenPoint));
+        }else{
+            // The notification icon can open this menu while the shelf is paused.
+            menu.Show(screenPoint);
+            Native.SetForegroundWindow(menu.Handle);
+        }
+    }
+    void ShowRowMenu(ShelfRow r,Point p){ShowShelfMenu(MakeRowMenu(r),p);}
+    ContextMenuStrip MakeRowMenu(ShelfRow r){var m=MakeMenu();m.Items.Add("重命名…",null,delegate{Rename(r);});m.Items.Add(r.Header?"恢复应用名称":"恢复原标题（持续跟随）",null,delegate{if(r.Header)Model.Pref.GroupAliases.Remove(r.Group);else Model.Alias(r.Window,null);Save();Invalidate();});
+        m.Items.Add(new ToolStripSeparator());
+        if(r.Header){
+            m.Items.Add(Model.Pref.Collapsed.Contains(r.Group)?"展开":"折叠",null,delegate{Model.Fold(r.Group);Save();BuildRows();Invalidate();});
+            var targets=Model.Children(r.Group);
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add("关闭组内所有窗口（"+targets.Count+" 个）",null,delegate{
+                var remainingIds=new HashSet<string>(Model.Children(r.Group).Select(w=>w.Id));
+                foreach(var window in targets){
+                    if(remainingIds.Contains(window.Id))CloseWindow(window);
+                }
+            });
+        }
         else{m.Items.Add("在另一块显示器显示",null,delegate{MoveToOtherScreen(r.Window);});m.Items.Add("切换到窗口",null,delegate{ActivateWindow(r.Window);});m.Items.Add("最小化窗口",null,delegate{if(Native.IsWindow(r.Window.Handle)&&Native.Pid(r.Window.Handle)==r.Window.Pid)Native.ShowWindowAsync(r.Window.Handle,6);});m.Items.Add("关闭窗口",null,delegate{CloseWindow(r.Window);});}
-        m.Show(p);
+        return m;
     }
     void ShowMainMenu(Point p){var m=MakeMenu();m.Items.Add(Model.Pref.Pinned?"恢复悬停展开":"固定保持展开",null,delegate{ToggleWidth();});
         m.Items.Add(new ToolStripMenuItem("雾蓝底：副屏窗口；双色：跨屏分组"){Enabled=false});
         m.Items.Add("全部展开",null,delegate{Model.Pref.Collapsed.Clear();Save();BuildRows();Invalidate();});
         m.Items.Add("全部折叠",null,delegate{Model.Pref.Collapsed=Model.Groups();Save();BuildRows();Invalidate();});
         m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?"恢复覆盖":"暂停覆盖，显示原任务栏",null,delegate{paused=!paused;UpdatePlacement();});
-        m.Items.Add("打开设置文件",null,delegate{Process.Start(new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(statePath),"settings.json")){UseShellExecute=true});});m.Items.Add("重新加载设置",null,delegate{ReloadSettings();});m.Items.Add("退出窗口侧栏",null,delegate{Close();});m.Show(p);
+        m.Items.Add("打开设置文件",null,delegate{Process.Start(new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(statePath),"settings.json")){UseShellExecute=true});});m.Items.Add("重新加载设置",null,delegate{ReloadSettings();});m.Items.Add("退出窗口侧栏",null,delegate{Close();});ShowShelfMenu(m,p);
     }
     protected override void WndProc(ref Message m){
         // Keep the current app in the foreground until the row decides whether to minimize it.
@@ -606,7 +616,6 @@ class ShelfForm : Form {
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
         timer.Stop();
-        singleClickTimer.Dispose();
         if(foregroundHook!=IntPtr.Zero)Native.UnhookWinEvent(foregroundHook);
         if(reorderHook!=IntPtr.Zero)Native.UnhookWinEvent(reorderHook);
         Save();if(hotkey)Native.UnregisterHotKey(Handle,1);if(trayIcon!=null){trayIcon.Visible=false;trayIcon.Dispose();}
@@ -690,7 +699,7 @@ class ShelfForm : Form {
             fixture.Close();
         }
     }
-    public void RunGestureTests(List<string> results){
+    public void RunGestureTests(List<string> results,bool testForeground){
         using(var fixture=new Form{Text="Window Shelf gesture test",ShowInTaskbar=false})
         using(var bitmap=SystemIcons.Application.ToBitmap()){
             var window=new WindowItem{Id="gesture",Group="gesture",Handle=fixture.Handle,Pid=Process.GetCurrentProcess().Id,Icon=bitmap};
@@ -714,14 +723,22 @@ class ShelfForm : Form {
             click(MouseButtons.Left,1);click(MouseButtons.Left,2);waitForClick();
             Assert(Native.IsIconic(window.Handle),"double click minimizes and stays minimized",results);
             click(MouseButtons.Left,1);Application.DoEvents();
-            Assert(Native.IsIconic(window.Handle),"first click of a double click does not flash a minimized window",results);
+            Assert(!Native.IsIconic(window.Handle),"first click immediately restores a minimized window",results);
             click(MouseButtons.Left,2);waitForClick();
-            Assert(Native.IsIconic(window.Handle),"double click on minimized window cancels pending restore",results);
+            Assert(Native.IsIconic(window.Handle),"second click minimizes the restored window",results);
             click(MouseButtons.Left,1);waitForClick();
             Assert(!Native.IsIconic(window.Handle),"single click still restores a minimized window",results);
             fixture.WindowState=FormWindowState.Minimized;Application.DoEvents();
             click(MouseButtons.Middle,1);Application.DoEvents();
             Assert(fixture.WindowState==FormWindowState.Maximized,"middle click maximizes a minimized window",results);
+            if(testForeground)using(var other=new Form{Text="Window Shelf background-switch test",ShowInTaskbar=false}){
+                other.Show();other.Activate();Application.DoEvents();
+                Assert(Native.GetForegroundWindow()==other.Handle,"fixture starts in background",results);
+                click(MouseButtons.Left,1);Application.DoEvents();
+                Assert(IsForeground(window),"first click brings background window forward immediately",results);
+                click(MouseButtons.Left,2);Application.DoEvents();
+                Assert(Native.IsIconic(window.Handle),"second click minimizes the activated window",results);
+            }
             Hide();
             Model.Windows.Clear();BuildRows();
         }
@@ -756,7 +773,7 @@ static class Program {
         int dataArg=Array.IndexOf(args,"--data-dir");if(dataArg>=0&&dataArg+1<args.Length)data=Path.GetFullPath(args[dataArg+1]);
         if(args.Length>0&&args[0]=="--selftest"){
             string path=args.Length>1?args[1]:Path.Combine(data,"selftest.json");Directory.CreateDirectory(Path.GetDirectoryName(path));var results=new List<string>();
-            try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results);using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=true,tests=results}));}
+            try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=true,tests=results}));}
             catch(Exception e){File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=false,tests=results,error=e.ToString()}));Environment.ExitCode=1;}return;
         }
         if(args.Length>0&&args[0]=="--fixture"){

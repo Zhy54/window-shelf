@@ -1,5 +1,9 @@
 # Validation
 
+## v0.1.2.4
+
+The build passed 69 regression checks. A temporary window verified outside-click delivery and automatic collapse for both the row menu and the header menu.
+
 ## v0.1.2.1
 
 The self-test passed 69 checks with `--monitor-test --gesture-test`. A temporary window on the installed build also verified middle-click maximization, double-click minimization that persisted after the double-click interval, and single-click restoration.

@@ -2,6 +2,10 @@
 
 [简体中文](CHANGELOG.zh-CN.md)
 
+## 0.1.2.4 — 2026-12-02
+
+Fixed some known issues.
+
 ## 0.1.2.1 — 2026-11-23
 
 Middle-click a window row to maximize it, even when it is minimized. Double-click the row with the left mouse button to minimize it. For an app with multiple windows, use the individual window rows in the second column.
