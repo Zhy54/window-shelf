@@ -12,10 +12,10 @@ public class ShelfPalette {
 }
 public class AppSettings {
     public int ExpandedWidth=280,IconSize=32,FontSize=16,RowHeight=44,HeaderHeight=34;
-    public string FontFamily="Microsoft YaHei UI";
+    public string FontFamily="Microsoft YaHei UI",Language="system";
     public int HoverExpandDelayMs=180,HoverCollapseDelayMs=450,RefreshIntervalMs=900,TopInset=0;
     public int ChildIndent=12,CloseButtonWidth=40;
-    public bool CenterList=true;
+    public bool CenterList=true,ShowStartButton=true,ShowSearchButton=true;
     public ShelfPalette Colors=new ShelfPalette();
     public void Normalize(){
         ExpandedWidth=Clamp(ExpandedWidth,220,800);if(IconSize!=16&&IconSize!=32&&IconSize!=48)IconSize=32;
@@ -23,6 +23,7 @@ public class AppSettings {
         HeaderHeight=Clamp(HeaderHeight,28,64);ChildIndent=Clamp(ChildIndent,0,24);CloseButtonWidth=Clamp(CloseButtonWidth,32,64);
         HoverExpandDelayMs=Clamp(HoverExpandDelayMs,0,3000);HoverCollapseDelayMs=Clamp(HoverCollapseDelayMs,100,5000);RefreshIntervalMs=Clamp(RefreshIntervalMs,300,5000);TopInset=Clamp(TopInset,0,500);
         if(String.IsNullOrWhiteSpace(FontFamily))FontFamily="Microsoft YaHei UI";if(Colors==null)Colors=new ShelfPalette();
+        if(String.IsNullOrWhiteSpace(Language))Language="system";
     }
     static int Clamp(int value,int min,int max){return Math.Max(min,Math.Min(max,value));}
     public static AppSettings Load(string folder,bool writeDefault){

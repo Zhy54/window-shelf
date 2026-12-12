@@ -24,5 +24,8 @@
     "Accent": "#56759A",
     "Close": "#66717E",
     "CloseHover": "#A53841"
-  }
+  },
+  "Language": "system",
+  "ShowStartButton": true,
+  "ShowSearchButton": true
 }

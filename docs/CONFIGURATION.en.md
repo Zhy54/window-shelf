@@ -45,3 +45,9 @@ Use `#RRGGBB` inside `Colors`. Invalid colors fall back to that field's default.
 `preferences.json` stores `Pinned`, `GroupOrder`, `Collapsed`, `GroupAliases`, `WindowAliases`, and `WindowOrder`, managed by the UI. Legacy `ExpandedWidth`, `CompactWidth`, and `TopInset` state fields do not override `settings.json`. A window handle is not a stable document identity after reopening.
 
 Ctrl+Alt+F12, the primary-left overlay policy, the 300 ms layout timer, and window-filter/icon-extraction rules are defined in source and require rebuilding to change. There is no built-in language switch or automatic dark-theme switch.
+
+## Interface languages
+
+The `Language` field accepts `system`, `en`, `zh-CN`, or the ID of an installed language pack. The default, `system`, uses Simplified Chinese on Chinese Windows and English otherwise.
+
+To add a translation, use **Open Language Pack Folder** under **Settings → Appearance**. Copy [the English template](../src/languages/en.json) there, give it a unique `Id` and `Name`, and translate the `Messages` values. Keep the keys and `{0}`, `{1}` placeholders. Reopen Settings to discover the pack. Missing or invalid format strings fall back to English. The pack is a UTF-8 JSON file and runs no code.

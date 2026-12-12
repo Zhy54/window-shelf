@@ -45,3 +45,9 @@
 `preferences.json` 保存 `Pinned`、`GroupOrder`、`Collapsed`、`GroupAliases`、`WindowAliases`、`WindowOrder`。这些字段由界面管理，旧版遗留的 `ExpandedWidth`、`CompactWidth`、`TopInset` 不再覆盖 `settings.json`。不要把窗口句柄当作关闭重开后的稳定文档标识。
 
 热键 Ctrl+Alt+F12、左侧主屏覆盖策略、300 毫秒布局计时器，以及图标提取/窗口筛选规则仍在源码中定义；修改这些需要重新编译。当前没有内置语言切换或自动深色主题切换。
+
+## 界面语言
+
+`Language` 支持 `system`、`en`、`zh-CN` 或已安装语言包的 ID。默认跟随系统语言，中文系统使用简体中文，其他系统使用英文。
+
+新增语言时，在「设置 → 外观」选择「打开语言包文件夹」。把[英文模板](../src/languages/en.json)复制进去，填写独立的 `Id` 和 `Name`，翻译 `Messages` 中的文案值。保留键名和 `{0}`、`{1}` 等占位符。重新打开设置后可选择新语言。缺失项或格式错误会回退到英文。语言包是 UTF-8 JSON 文件。

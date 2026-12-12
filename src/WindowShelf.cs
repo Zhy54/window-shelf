@@ -11,7 +11,12 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyFileVersion("0.1.2.4")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0")]
+[assembly: System.Reflection.AssemblyProduct("Window Shelf")]
+[assembly: System.Reflection.AssemblyTitle("Window Shelf")]
+[assembly: System.Reflection.AssemblyCompany("Zhy54")]
 
 namespace WindowShelf {
 static class Native {
@@ -34,6 +39,22 @@ static class Native {
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h,StringBuilder s,int n);
     [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll",SetLastError=true)] public static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+    [StructLayout(LayoutKind.Sequential)] struct KeyInput { public ushort Key, Scan; public uint Flags, Time; public UIntPtr Extra; }
+    [StructLayout(LayoutKind.Sequential)] struct MouseInput { public int X,Y; public uint Data,Flags,Time; public UIntPtr Extra; }
+    [StructLayout(LayoutKind.Explicit)] struct InputData {
+        [FieldOffset(0)] public KeyInput Key;
+        [FieldOffset(0)] public MouseInput Mouse;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct Input { public uint Kind; public InputData Data; }
+    [DllImport("user32.dll",SetLastError=true)] static extern uint SendInput(uint count,Input[] inputs,int size);
+    static Input Key(ushort key,bool release){return new Input{Kind=1,Data=new InputData{Key=new KeyInput{Key=key,Flags=release?2u:0u}}};}
+    public static bool SendWindowsShortcut(ushort key){
+        var keys=key!=0?new[]{Key(0x5b,false),Key(key,false),Key(key,true),Key(0x5b,true)}:new[]{Key(0x5b,false),Key(0x5b,true)};
+        int size=Marshal.SizeOf(typeof(Input));uint sent=SendInput((uint)keys.Length,keys,size);
+        if(sent==keys.Length)return true;
+        if(sent>0){var releases=key!=0?new[]{Key(key,true),Key(0x5b,true)}:new[]{Key(0x5b,true)};SendInput((uint)releases.Length,releases,size);}
+        return false;
+    }
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h,int cmd);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int height,uint flags);
@@ -170,23 +191,23 @@ static class WindowMover {
         return new Rectangle(screenX-(target.WorkingArea.Left-target.Bounds.Left),screenY-(target.WorkingArea.Top-target.Bounds.Top),width,height);
     }
     public static bool Move(WindowItem w,bool reveal,out string error){
-        error="";if(!Native.IsWindow(w.Handle)||Native.Pid(w.Handle)!=w.Pid){error="窗口已经关闭";return false;}
+        error="";if(!Native.IsWindow(w.Handle)||Native.Pid(w.Handle)!=w.Pid){error=L.T("moveWindowGone");return false;}
         var source=Screen.FromHandle(w.Handle);var target=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName!=source.DeviceName);
-        if(target==null){error="没有检测到另一块显示器";return false;}
+        if(target==null){error=L.T("moveNoMonitor");return false;}
         var p=new Native.WINDOWPLACEMENT{Length=Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT))};
-        if(!Native.GetWindowPlacement(w.Handle,ref p)){error="无法读取窗口位置";return false;}
+        if(!Native.GetWindowPlacement(w.Handle,ref p)){error=L.T("moveReadPosition");return false;}
         bool minimized=Native.IsIconic(w.Handle),maximized=p.ShowCmd==3||(minimized&&(p.Flags&2)!=0);
         Rectangle normal=MapNormalRect(p.Normal.Rect,source,target);
         p.Normal=new Native.RECT{L=normal.Left,T=normal.Top,R=normal.Right,B=normal.Bottom};
         if(minimized)p.ShowCmd=7; // Never restore onto the source/shared monitor first.
-        if(!Native.SetWindowPlacement(w.Handle,ref p)){error="移动失败，可能需要更高权限";return false;}
+        if(!Native.SetWindowPlacement(w.Handle,ref p)){error=L.T("moveDenied");return false;}
         if(!minimized&&maximized){var area=target.WorkingArea;Native.SetWindowPos(w.Handle,IntPtr.Zero,area.X,area.Y,area.Width,area.Height,0x14);}
-        if(Screen.FromHandle(w.Handle).DeviceName!=target.DeviceName){error="未确认已移到另一屏，未执行恢复或激活";return false;}
+        if(Screen.FromHandle(w.Handle).DeviceName!=target.DeviceName){error=L.T("moveUnconfirmed");return false;}
         if(reveal){
             var popup=Native.GetLastActivePopup(w.Handle);
             if(popup!=IntPtr.Zero&&popup!=w.Handle&&Native.IsWindow(popup)&&Screen.FromHandle(popup).DeviceName!=target.DeviceName){
                 Native.RECT dialog;if(Native.GetWindowRect(popup,out dialog)){var area=target.WorkingArea;Native.SetWindowPos(popup,IntPtr.Zero,area.X+Math.Max(0,(area.Width-dialog.Rect.Width)/2),area.Y+Math.Max(0,(area.Height-dialog.Rect.Height)/2),0,0,0x15);}
-                if(Screen.FromHandle(popup).DeviceName!=target.DeviceName){error="关联对话框未能移到目标屏幕，未执行恢复或激活";return false;}
+                if(Screen.FromHandle(popup).DeviceName!=target.DeviceName){error=L.T("moveDialogUnconfirmed");return false;}
             }
             if(minimized)Native.ShowWindowAsync(w.Handle,maximized?3:9);
             Native.SetForegroundWindow(popup!=IntPtr.Zero&&Native.IsWindowVisible(popup)?popup:w.Handle);
@@ -299,13 +320,14 @@ class ShelfForm : Form {
     Native.WinEventHandler shellEventHandler;
     IntPtr foregroundHook,reorderHook,taskbarHandle;
     ToolTip tip=new ToolTip(); NotifyIcon trayIcon;
+    ShelfSettingsForm settingsForm;
     Icon shelfIcon,notificationIcon;
     string statePath,diagnosticPath; bool testMode,paused,temporarilyHidden,hotkey,dragging,dragged; int tick,scroll,hover=-1,down=-1;Point downPoint;int drop=-1;bool dropAfter;
     Rectangle taskRect,trayRect;float scale=1;Font regular,bold,small;int rowHeight=40,headerHeight=34;IntPtr active;
     TextBox editor;ShelfRow editingRow;bool finishingEdit,hoverExpanded;int openMenus;DateTime enteredAt=DateTime.MinValue,leftAt=DateTime.MinValue;
     public ShelfForm(string dataPath,bool test){
         testMode=test;statePath=Path.Combine(dataPath,"preferences.json");diagnosticPath=Path.Combine(dataPath,"status.json");
-        Directory.CreateDirectory(dataPath);settings=AppSettings.Load(dataPath,!test);catalog.IconSize=settings.IconSize;Model=new ShelfModel(LoadPreferences());
+        Directory.CreateDirectory(dataPath);settings=AppSettings.Load(dataPath,!test);L.Select(settings.Language,dataPath);catalog.IconSize=settings.IconSize;Model=new ShelfModel(LoadPreferences());
         if(Model.Pref.LayoutVersion<3){Model.Pref.CompactWidth=0;Model.Pref.ExpandedWidth=280;Model.Pref.Pinned=false;Model.Pref.LayoutVersion=3;}
         if(Model.Pref.LayoutVersion<4){Model.Pref.TopInset=0;Model.Pref.LayoutVersion=4;}
         Text="Window Shelf · 窗口侧栏";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=Program.UiVerification;TopMost=true;AutoScaleMode=AutoScaleMode.None;BackColor=C(settings.Colors.Background,"#F3F4F6");
@@ -319,7 +341,7 @@ class ShelfForm : Form {
             shelfIcon=new Icon(typeof(ShelfForm),"WindowShelf.ico");
             Icon=shelfIcon;
             notificationIcon=new Icon(shelfIcon,SystemInformation.SmallIconSize);
-            trayIcon=new NotifyIcon{Icon=notificationIcon,Text="窗口侧栏 · 右键可暂停或退出",Visible=true};
+            trayIcon=new NotifyIcon{Icon=notificationIcon,Text=L.TrayText(),Visible=true};
             trayIcon.MouseClick+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left){paused=!paused;UpdatePlacement();}else if(e.Button==MouseButtons.Right)ShowMainMenu(Cursor.Position);};
             timer.Interval=300;timer.Tick+=delegate{Tick();};
             Shown+=delegate {
@@ -334,11 +356,11 @@ class ShelfForm : Form {
     protected override bool ShowWithoutActivation {get{return true;}}
     protected override CreateParams CreateParams {get{var c=base.CreateParams;if(!Program.UiVerification)c.ExStyle|=0x80;return c;}}
     Preferences LoadPreferences(){try{if(File.Exists(statePath)){var p=new JavaScriptSerializer().Deserialize<Preferences>(File.ReadAllText(statePath));if(p!=null)return p;}}catch{}return new Preferences();}
-    void Save(){if(testMode)return;try{string t=statePath+".new";File.WriteAllText(t,new JavaScriptSerializer().Serialize(Model.Pref),new UTF8Encoding(false));if(File.Exists(statePath))File.Replace(t,statePath,null);else File.Move(t,statePath);}catch{tip.Show("设置暂时未能保存",this,8,headerHeight,2500);}}
+    void Save(){if(testMode)return;try{string t=statePath+".new";File.WriteAllText(t,new JavaScriptSerializer().Serialize(Model.Pref),new UTF8Encoding(false));if(File.Exists(statePath))File.Replace(t,statePath,null);else File.Move(t,statePath);}catch{tip.Show(L.T("preferencesError"),this,8,headerHeight,2500);}}
     void SetFonts(float s){scale=s;rowHeight=(int)Math.Round(settings.RowHeight*s);headerHeight=(int)Math.Round(settings.HeaderHeight*s);if(regular!=null){regular.Dispose();bold.Dispose();small.Dispose();}regular=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Regular,GraphicsUnit.Pixel);bold=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Bold,GraphicsUnit.Pixel);small=new Font("Microsoft YaHei UI",12*s,FontStyle.Regular,GraphicsUnit.Pixel);Font=regular;}
     int S(int v){return (int)Math.Round(v*scale);}
     static Color C(string hex,string fallback){return ShelfPalette.Parse(hex,fallback);}
-    void ReloadSettings(){if(editor!=null)FinishRename(true);settings=AppSettings.Load(Path.GetDirectoryName(statePath),true);catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};BackColor=C(settings.Colors.Background,"#F3F4F6");SetFonts(scale);RefreshWindows();UpdatePlacement();Invalidate();}
+    void ReloadSettings(){if(editor!=null)FinishRename(true);string folder=Path.GetDirectoryName(statePath);settings=AppSettings.Load(folder,true);L.Select(settings.Language,folder);if(trayIcon!=null)trayIcon.Text=L.TrayText();tip.SetToolTip(this,null);hover=-1;catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};BackColor=C(settings.Colors.Background,"#F3F4F6");SetFonts(scale);RefreshWindows();UpdatePlacement();Invalidate();}
     void Tick(){if(IsDisposed)return;try{tick++;if((DateTime.UtcNow-lastScan).TotalMilliseconds>=settings.RefreshIntervalMs&&!dragging&&editor==null){lastScan=DateTime.UtcNow;RefreshWindows();}UpdatePlacement();if(tick%6==0)WriteStatus();}catch(Exception e){WriteError(e);}}
     void WriteError(Exception e){try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(statePath),"last-error.txt"),e.GetType().Name+": "+e.Message);}catch{}}
     public void RefreshWindows(){Model.Windows=catalog.Scan(Model.Pref);bool changed=false;
@@ -429,6 +451,36 @@ class ShelfForm : Form {
     }
     Rectangle CloseRect(ShelfRow r){return ClientSize.Width<S(150)||r.Header?Rectangle.Empty:new Rectangle(ClientSize.Width-S(settings.CloseButtonWidth+2),r.Bounds.Top,S(settings.CloseButtonWidth),rowHeight);}
     int IconRailWidth(){return taskRect.Width>0?taskRect.Width:S(92);}
+    enum HeaderButton { Start, Search, Pin, Menu }
+    Rectangle HeaderSlot(HeaderButton button){
+        if((button==HeaderButton.Start&&!settings.ShowStartButton)||(button==HeaderButton.Search&&!settings.ShowSearchButton))return Rectangle.Empty;
+        int count=2+(settings.ShowStartButton?1:0)+(settings.ShowSearchButton?1:0);
+        int index=(int)button;
+        if(button>HeaderButton.Start&&!settings.ShowStartButton)index--;
+        if(button>HeaderButton.Search&&!settings.ShowSearchButton)index--;
+        int rail=Math.Min(Width,IconRailWidth()),slot=Math.Min(S(30),rail/count);
+        return new Rectangle(rail-(count-index)*slot,0,slot,headerHeight);
+    }
+    void DrawHeader(Graphics g){
+        using(var brush=new SolidBrush(C(settings.Colors.Header,"#E9ECF0")))g.FillRectangle(brush,0,0,Width,headerHeight);
+        var color=C(settings.Colors.Text,"#303844");var start=HeaderSlot(HeaderButton.Start);
+        if(!start.IsEmpty){
+            int tile=Math.Max(3,Math.Min(S(6),(start.Width-2)/2)),gap=Math.Max(1,S(2));
+            int x=start.Left+(start.Width-tile*2-gap)/2,y=(headerHeight-tile*2-gap)/2;
+            using(var brush=new SolidBrush(color))for(int i=0;i<4;i++)g.FillRectangle(brush,x+i%2*(tile+gap),y+i/2*(tile+gap),tile,tile);
+        }
+        var search=HeaderSlot(HeaderButton.Search);
+        if(!search.IsEmpty){
+            int size=Math.Max(6,Math.Min(S(10),search.Width-5));
+            int x=search.Left+(search.Width-size-S(3))/2,y=(headerHeight-size-S(3))/2;
+            using(var pen=new Pen(color,Math.Max(1,S(1)))){g.DrawEllipse(pen,x,y,size,size);g.DrawLine(pen,x+size*0.85f,y+size*0.85f,x+size+S(3),y+size+S(3));}
+        }
+        var align=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
+        TextRenderer.DrawText(g,Model.Pref.Pinned?"•":"↔",bold,HeaderSlot(HeaderButton.Pin),color,align);
+        TextRenderer.DrawText(g,"⋯",bold,HeaderSlot(HeaderButton.Menu),color,align);
+        int label=IconRailWidth()+S(10);
+        if(Width>label)TextAt(g,L.F("windowCount",Model.Windows.Count),bold,new Rectangle(label,0,Width-label,headerHeight),color);
+    }
     bool DetailRow(ShelfRow r){return r.Child;}
     bool RowVisible(ShelfRow r){return !DetailRow(r)||(ClientSize.Width>=S(150)&&r.Group==detailGroup);}
     Rectangle IconRect(ShelfRow r){int x=DetailRow(r)?IconRailWidth()+S(settings.ChildIndent):(IconRailWidth()-S(settings.IconSize))/2;return new Rectangle(x,r.Bounds.Top+(rowHeight-S(settings.IconSize))/2,S(settings.IconSize),S(settings.IconSize));}
@@ -472,19 +524,22 @@ class ShelfForm : Form {
         }
         if(dragging&&drop>=0&&drop<rows.Count){int yy=dropAfter?rows[drop].Bounds.Bottom:rows[drop].Bounds.Top;using(var p=new Pen(C(settings.Colors.Accent,"#56759A"),2))g.DrawLine(p,5,yy,Width-6,yy);}
         g.Restore(clip);
-        using(var b=new SolidBrush(C(settings.Colors.Header,"#E9ECF0")))g.FillRectangle(b,0,0,Width,headerHeight);
-        TextAt(g,narrow?Model.Windows.Count.ToString():"窗口  "+Model.Windows.Count,bold,new Rectangle(S(10),0,Width-S(65),headerHeight),C(settings.Colors.Text,"#303844"));
-        TextAt(g,Model.Pref.Pinned?"•":"↔",bold,new Rectangle(Width-S(56),0,S(25),headerHeight),C(settings.Colors.Text,"#303844"));
-        TextAt(g,"⋯",bold,new Rectangle(Width-S(27),0,S(25),headerHeight),C(settings.Colors.Text,"#303844"));
-        if(rows.Count==0)TextAt(g,"暂无窗口",regular,new Rectangle(S(8),headerHeight+S(12),Width-S(16),rowHeight),Color.Gray);
+        DrawHeader(g);
+        if(rows.Count==0)TextAt(g,L.T("emptyList"),regular,new Rectangle(S(8),headerHeight+S(12),Width-S(16),rowHeight),Color.Gray);
         if(MaxScroll()>0){int h=Math.Max(S(24),(Height-headerHeight)*(Height-headerHeight)/(Model.Groups().Count*rowHeight));int y=headerHeight+(Height-headerHeight-h)*scroll/MaxScroll();using(var b=new SolidBrush(C(settings.Colors.Close,"#66717E")))g.FillRectangle(b,IconRailWidth()-3,y,2,h);}
     }
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int h=Hit(e.Location);
+        if(e.Y<headerHeight&&down<0&&!dragging){
+            string label=HeaderSlot(HeaderButton.Start).Contains(e.Location)?L.T("startTooltip"):HeaderSlot(HeaderButton.Search).Contains(e.Location)?L.T("searchTooltip"):HeaderSlot(HeaderButton.Pin).Contains(e.Location)?L.T("pinTooltip"):HeaderSlot(HeaderButton.Menu).Contains(e.Location)?L.T("menuTooltip"):"";
+            if(tip.GetToolTip(this)!=label)tip.SetToolTip(this,label);
+            if(hover!=-1){hover=-1;Invalidate();}
+            return;
+        }
         if(e.X<IconRailWidth()&&e.Button==MouseButtons.None&&editor==null&&openMenus==0){
             string next=h>=0&&rows[h].Header?rows[h].Group:null;
             if(next!=detailGroup){detailGroup=next;detailScroll=0;BuildRows();Invalidate();}
         }
-        if(h!=hover){hover=h;tip.SetToolTip(this,h<0?"↔ 自动展开 / 固定展开 · ⋯ 菜单 · Ctrl+Alt+F12 暂停覆盖":(rows[h].Header?Model.GroupLabel(rows[h].Group)+"（"+Model.Children(rows[h].Group).Count+" 个窗口，副屏 "+Model.Children(rows[h].Group).Count(w=>w.Secondary)+" 个）":rows[h].Window.Label+(rows[h].Window.Secondary?"（副屏）":"")+(String.IsNullOrEmpty(rows[h].Window.Alias)?"":"\n原标题："+rows[h].Window.Title)+"\n中键最大化 · 左键双击最小化\n右键原位重命名；× 关闭窗口"));Invalidate();}
+        if(h!=hover){hover=h;tip.SetToolTip(this,h<0?L.T("shelfTooltip"):(rows[h].Header?Model.GroupLabel(rows[h].Group)+L.F("groupCount",Model.Children(rows[h].Group).Count,Model.Children(rows[h].Group).Count(w=>w.Secondary)):rows[h].Window.Label+(rows[h].Window.Secondary?L.T("secondarySuffix"):"")+(String.IsNullOrEmpty(rows[h].Window.Alias)?"":L.F("originalTitle",rows[h].Window.Title))+L.T("windowHelp")));Invalidate();}
         if(down>=0&&e.Button==MouseButtons.Left){
             if(!dragging&&(Math.Abs(e.X-downPoint.X)>S(5)||Math.Abs(e.Y-downPoint.Y)>S(5))){dragging=true;dragged=true;Capture=true;tip.Hide(this);}
             if(dragging){
@@ -515,6 +570,10 @@ class ShelfForm : Form {
     protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);int h=Hit(e.Location);
         if(dragging){if(down>=0&&down<rows.Count&&drop>=0&&drop<rows.Count){var from=rows[down];var to=rows[drop];if(from.Header||Model.Children(from.Group).Count==1)Model.MoveGroup(from.Group,to.Group,dropAfter);else if(!to.Header&&from.Group==to.Group)Model.MoveWindow(from.Group,from.Window.Id,to.Window.Id,dropAfter);Save();}dragging=false;Capture=false;drop=-1;down=-1;BuildRows();Invalidate();return;}
         down=-1;if(dragged)return;
+        if(HeaderSlot(HeaderButton.Start).Contains(e.Location)&&(e.Button==MouseButtons.Left||e.Button==MouseButtons.Right)){
+            OpenShellShortcut(e.Button==MouseButtons.Right?(ushort)Keys.X:(ushort)0);
+            return;
+        }
         if(e.Button==MouseButtons.Right){if(h>=0)ShowRowMenu(rows[h],PointToScreen(e.Location));else ShowMainMenu(PointToScreen(e.Location));return;}
         if(e.Button==MouseButtons.Middle){
             var window=WindowAt(e.Location);
@@ -525,7 +584,12 @@ class ShelfForm : Form {
             return;
         }
         if(e.Button!=MouseButtons.Left)return;
-        if(e.Y<headerHeight){if(e.X>Width-S(29))ShowMainMenu(PointToScreen(e.Location));else if(e.X>Width-S(59))ToggleWidth();return;}
+        if(e.Y<headerHeight){
+            if(HeaderSlot(HeaderButton.Search).Contains(e.Location))OpenShellShortcut((ushort)Keys.S);
+            else if(HeaderSlot(HeaderButton.Menu).Contains(e.Location))ShowMainMenu(PointToScreen(e.Location));
+            else if(HeaderSlot(HeaderButton.Pin).Contains(e.Location))ToggleWidth();
+            return;
+        }
         if(h<0)return;var row=rows[h];if(row.Header){
             bool wasOpen=detailGroup==row.Group&&!Model.Pref.Collapsed.Contains(row.Group);
             detailGroup=row.Group;detailScroll=0;
@@ -544,6 +608,7 @@ class ShelfForm : Form {
         }
     }
     static bool IsCurrentWindow(WindowItem w){return Native.IsWindow(w.Handle)&&Native.Pid(w.Handle)==w.Pid;}
+    void OpenShellShortcut(ushort key){if(!testMode&&!Native.SendWindowsShortcut(key))tip.Show(L.T("shellMenuError"),this,8,headerHeight,2000);}
     static bool IsForeground(WindowItem w){return Native.GetAncestor(Native.GetForegroundWindow(),3)==w.Handle;}
     void ToggleWidth(){Model.Pref.Pinned=!Model.Pref.Pinned;Save();UpdatePlacement();BuildRows();Invalidate();}
     internal static bool ShouldMinimize(bool minimized,bool foreground){return !minimized&&foreground;}
@@ -555,9 +620,9 @@ class ShelfForm : Form {
     void BringWindowForward(WindowItem w){
         var h=Native.GetLastActivePopup(w.Handle);if(h==IntPtr.Zero||!Native.IsWindowVisible(h))h=w.Handle;
         if(Native.IsIconic(w.Handle)){Native.ShowWindowAsync(w.Handle,9);h=w.Handle;}
-        if(!Native.SetForegroundWindow(h))tip.Show("窗口未能切到前台，请检查是否有对话框",this,8,headerHeight,2400);
+        if(!Native.SetForegroundWindow(h))tip.Show(L.T("foregroundError"),this,8,headerHeight,2400);
     }
-    void CloseWindow(WindowItem w){if(testMode)return;if(!Native.IsWindow(w.Handle)||Native.Pid(w.Handle)!=w.Pid)return;if(!Native.PostMessage(w.Handle,0x10,IntPtr.Zero,IntPtr.Zero))tip.Show("未能关闭：该窗口可能需要更高权限",this,8,headerHeight,3000);}
+    void CloseWindow(WindowItem w){if(testMode)return;if(!Native.IsWindow(w.Handle)||Native.Pid(w.Handle)!=w.Pid)return;if(!Native.PostMessage(w.Handle,0x10,IntPtr.Zero,IntPtr.Zero))tip.Show(L.T("closeDenied"),this,8,headerHeight,3000);}
     void MoveToOtherScreen(WindowItem w){string error;if(!WindowMover.Move(w,true,out error))tip.Show(error,this,8,headerHeight,3500);else{RefreshWindows();Invalidate();}}
     void Rename(ShelfRow r){
         if(editor!=null)FinishRename(true);editingRow=r;hoverExpanded=true;UpdatePlacement();
@@ -586,28 +651,37 @@ class ShelfForm : Form {
         }
     }
     void ShowRowMenu(ShelfRow r,Point p){ShowShelfMenu(MakeRowMenu(r),p);}
-    ContextMenuStrip MakeRowMenu(ShelfRow r){var m=MakeMenu();m.Items.Add("重命名…",null,delegate{Rename(r);});m.Items.Add(r.Header?"恢复应用名称":"恢复原标题（持续跟随）",null,delegate{if(r.Header)Model.Pref.GroupAliases.Remove(r.Group);else Model.Alias(r.Window,null);Save();Invalidate();});
+    ContextMenuStrip MakeRowMenu(ShelfRow r){var m=MakeMenu();m.Items.Add(L.T("rename"),null,delegate{Rename(r);});m.Items.Add(r.Header?L.T("restoreAppName"):L.T("restoreTitle"),null,delegate{if(r.Header)Model.Pref.GroupAliases.Remove(r.Group);else Model.Alias(r.Window,null);Save();Invalidate();});
         m.Items.Add(new ToolStripSeparator());
         if(r.Header){
-            m.Items.Add(Model.Pref.Collapsed.Contains(r.Group)?"展开":"折叠",null,delegate{Model.Fold(r.Group);Save();BuildRows();Invalidate();});
+            m.Items.Add(Model.Pref.Collapsed.Contains(r.Group)?L.T("expand"):L.T("collapse"),null,delegate{Model.Fold(r.Group);Save();BuildRows();Invalidate();});
             var targets=Model.Children(r.Group);
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("关闭组内所有窗口（"+targets.Count+" 个）",null,delegate{
+            m.Items.Add(L.F("closeGroup",targets.Count),null,delegate{
                 var remainingIds=new HashSet<string>(Model.Children(r.Group).Select(w=>w.Id));
                 foreach(var window in targets){
                     if(remainingIds.Contains(window.Id))CloseWindow(window);
                 }
             });
         }
-        else{m.Items.Add("在另一块显示器显示",null,delegate{MoveToOtherScreen(r.Window);});m.Items.Add("切换到窗口",null,delegate{ActivateWindow(r.Window);});m.Items.Add("最小化窗口",null,delegate{if(Native.IsWindow(r.Window.Handle)&&Native.Pid(r.Window.Handle)==r.Window.Pid)Native.ShowWindowAsync(r.Window.Handle,6);});m.Items.Add("关闭窗口",null,delegate{CloseWindow(r.Window);});}
+        else{m.Items.Add(L.T("moveOtherDisplay"),null,delegate{MoveToOtherScreen(r.Window);});m.Items.Add(L.T("activateWindow"),null,delegate{ActivateWindow(r.Window);});m.Items.Add(L.T("minimizeWindow"),null,delegate{if(Native.IsWindow(r.Window.Handle)&&Native.Pid(r.Window.Handle)==r.Window.Pid)Native.ShowWindowAsync(r.Window.Handle,6);});m.Items.Add(L.T("closeWindow"),null,delegate{CloseWindow(r.Window);});}
         return m;
     }
-    void ShowMainMenu(Point p){var m=MakeMenu();m.Items.Add(Model.Pref.Pinned?"恢复悬停展开":"固定保持展开",null,delegate{ToggleWidth();});
-        m.Items.Add(new ToolStripMenuItem("雾蓝底：副屏窗口；双色：跨屏分组"){Enabled=false});
-        m.Items.Add("全部展开",null,delegate{Model.Pref.Collapsed.Clear();Save();BuildRows();Invalidate();});
-        m.Items.Add("全部折叠",null,delegate{Model.Pref.Collapsed=Model.Groups();Save();BuildRows();Invalidate();});
-        m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?"恢复覆盖":"暂停覆盖，显示原任务栏",null,delegate{paused=!paused;UpdatePlacement();});
-        m.Items.Add("打开设置文件",null,delegate{Process.Start(new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(statePath),"settings.json")){UseShellExecute=true});});m.Items.Add("重新加载设置",null,delegate{ReloadSettings();});m.Items.Add("退出窗口侧栏",null,delegate{Close();});ShowShelfMenu(m,p);
+    void ShowMainMenu(Point p){var m=MakeMenu();m.Items.Add(Model.Pref.Pinned?L.T("unpin"):L.T("pin"),null,delegate{ToggleWidth();});
+        m.Items.Add(new ToolStripMenuItem(L.T("colorLegend")){Enabled=false});
+        m.Items.Add(L.T("expandAll"),null,delegate{Model.Pref.Collapsed.Clear();Save();BuildRows();Invalidate();});
+        m.Items.Add(L.T("collapseAll"),null,delegate{Model.Pref.Collapsed=Model.Groups();Save();BuildRows();Invalidate();});
+        m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?L.T("resume"):L.T("pause"),null,delegate{paused=!paused;UpdatePlacement();});
+        m.Items.Add(L.T("settings"),null,delegate{OpenSettings();});
+        var advanced=new ToolStripMenuItem(L.T("settingsFile"));
+        advanced.DropDownItems.Add(L.T("openJson"),null,delegate{Process.Start(new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(statePath),"settings.json")){UseShellExecute=true});});
+        advanced.DropDownItems.Add(L.T("reloadJson"),null,delegate{ReloadSettings();});m.Items.Add(advanced);
+        m.Items.Add(L.T("exit"),null,delegate{Close();});ShowShelfMenu(m,p);
+    }
+    void OpenSettings(){
+        if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.Activate();return;}
+        try{settingsForm=new ShelfSettingsForm(Path.GetDirectoryName(statePath),ReloadSettings);settingsForm.Show();settingsForm.Activate();}
+        catch(Exception ex){MessageBox.Show(L.T("openSettingsError")+ex.Message,"Window Shelf",MessageBoxButtons.OK,MessageBoxIcon.Error);}
     }
     protected override void WndProc(ref Message m){
         // Keep the current app in the foreground until the row decides whether to minimize it.
@@ -615,6 +689,7 @@ class ShelfForm : Form {
         if(m.Msg==0x312&&m.WParam.ToInt32()==1){paused=!paused;UpdatePlacement();}base.WndProc(ref m);
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
+        if(settingsForm!=null)settingsForm.Close();
         timer.Stop();
         if(foregroundHook!=IntPtr.Zero)Native.UnhookWinEvent(foregroundHook);
         if(reorderHook!=IntPtr.Zero)Native.UnhookWinEvent(reorderHook);
@@ -625,6 +700,15 @@ class ShelfForm : Form {
     }
     public void WriteStatus(){try{File.WriteAllText(diagnosticPath,new JavaScriptSerializer().Serialize(new {utc=DateTime.UtcNow.ToString("o"),visible=Visible,paused=paused,boundaryValid=!temporarilyHidden,bounds=new {x=Left,y=Top,width=Width,height=Height},tray=new {x=trayRect.X,y=trayRect.Y,width=trayRect.Width,height=trayRect.Height},windowCount=Model.Windows.Count,groupCount=Model.Groups().Count,rowCount=rows.Count,expanded=Model.Pref.Pinned||hoverExpanded,pinned=Model.Pref.Pinned,inlineEditing=editor!=null,compactWidth=Model.Pref.CompactWidth,expandedWidth=settings.ExpandedWidth,hotkey=hotkey,rows=rows.Select(r=>new{header=r.Header,handle=(r.Header?Model.Children(r.Group)[0].Handle:r.Window.Handle).ToInt64(),y=r.Bounds.Y,height=r.Bounds.Height,alias=!r.Header&&!String.IsNullOrEmpty(r.Window.Alias)}).ToArray(),fixtures=Model.Windows.Where(w=>w.Title.StartsWith("WindowShelf 验证窗口")).Select(w=>new{handle=w.Handle.ToInt64(),title=w.Title,label=w.Label}).ToArray()}),new UTF8Encoding(false));}catch{}}
     public void RunUiTests(List<string> results){
+        var originalSize=ClientSize;ClientSize=new Size(92,700);
+        var buttons=(HeaderButton[])Enum.GetValues(typeof(HeaderButton));
+        foreach(bool start in new[]{false,true})foreach(bool search in new[]{false,true}){
+            settings.ShowStartButton=start;settings.ShowSearchButton=search;ClientSize=new Size(92,700);
+            var compactHeader=buttons.Select(HeaderSlot).ToArray();ClientSize=new Size(280,700);
+            Assert(compactHeader.SequenceEqual(buttons.Select(HeaderSlot)),"header hit targets stay fixed during hover expansion",results);
+            Assert(HeaderSlot(HeaderButton.Start).IsEmpty!=start&&HeaderSlot(HeaderButton.Search).IsEmpty!=search,"hidden header buttons have no hit targets",results);
+        }
+        ClientSize=originalSize;
         RunZOrderTests(results);
         Assert(ShouldMinimize(false,true),"foreground row click minimizes",results);
         Assert(!ShouldMinimize(true,true),"minimized row click restores",results);
@@ -766,6 +850,9 @@ static class Program {
     [STAThread] static void Main(string[] args){
         try{Native.SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+        if(args.Length==4&&args[0]=="--update-startup"){
+            Environment.ExitCode=ShelfStartup.ApplyFromCommandLine(args[1],args[2],args[3]);return;
+        }
         UiVerification=args.Length>0&&args[0]=="--ui-verify";
         string data=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WindowShelf");
         string overridePath=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"window-shelf.data-dir");
@@ -773,7 +860,12 @@ static class Program {
         int dataArg=Array.IndexOf(args,"--data-dir");if(dataArg>=0&&dataArg+1<args.Length)data=Path.GetFullPath(args[dataArg+1]);
         if(args.Length>0&&args[0]=="--selftest"){
             string path=args.Length>1?args[1]:Path.Combine(data,"selftest.json");Directory.CreateDirectory(Path.GetDirectoryName(path));var results=new List<string>();
-            try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=true,tests=results}));}
+            try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}
+                if(args.Contains("--settings-test")){
+                    using(var icon=new Icon(typeof(ShelfForm),"WindowShelf.ico"))results.Add("PASS: installed tray icon resource loads");
+                    ShelfSettingsForm.VerifyRoundTrip(Path.GetDirectoryName(path));results.Add("PASS: settings, built-in and external languages round trip; bottom appearance row fits at minimum size");
+                    ShelfStartup.VerifyRoundTrip();results.Add("PASS: disposable login task registered, read and disabled");}
+                File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=true,tests=results}));}
             catch(Exception e){File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=false,tests=results,error=e.ToString()}));Environment.ExitCode=1;}return;
         }
         if(args.Length>0&&args[0]=="--fixture"){

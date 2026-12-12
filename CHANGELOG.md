@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.0
+
+- The Start, Search, pin and menu buttons stay in the compact strip while the shelf expands.
+- Select **⋯ → Settings** for colors, width, font, hover delays, button visibility and login startup. The Startup & Permissions tab includes an optional administrator mode.
+- English and Simplified Chinese are built in. Use **Appearance → Interface language → Apply Appearance** to switch without restarting.
+- The appearance panel scrolls independently of the Apply button so the bottom color setting stays reachable in a small window.
+
 [简体中文](CHANGELOG.zh-CN.md)
 
 ## 0.1.2.4 — 2026-12-02

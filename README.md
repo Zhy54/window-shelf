@@ -12,33 +12,36 @@ A small Windows window switcher that overlays the application area of a **left-s
 
 *Illustration based on the proposed color scheme, with fictitious window titles. It is not a desktop screenshot. Original app icons keep their own colors.*
 
-## v0.1.2.4
+## v1.0.0
 
-Fixed some known issues.
+- The Start, Search, pin and menu buttons stay in the compact strip while the shelf expands.
+- Select **⋯ → Settings** for colors, width, font, hover delays, button visibility and login startup. The Startup & Permissions tab includes an optional administrator mode.
+- English and Simplified Chinese are built in. Use **Appearance → Interface language → Apply Appearance** to switch without restarting.
+- The appearance panel scrolls independently of the Apply button so the bottom color setting stays reachable in a small window.
 
 To upgrade, exit Shelf, extract the runtime ZIP over your installation and launch it again. Keep your data folder and any `window-shelf.data-dir` file. The existing scheduled task can keep using the same executable path.
 
 ## Download and run
 
-1. Open [Releases](https://github.com/Zhy54/window-shelf/releases) and download `WindowShelf-v0.1.2.4-win-x64.zip`.
+1. Open [Releases](https://github.com/Zhy54/window-shelf/releases) and download `WindowShelf-v1.0.0-win-x64.zip`.
 2. Extract the ZIP into a permanent folder, then run `WindowShelf.exe`.
 3. Keep the native vertical taskbar on the **left**. A horizontal/right-side taskbar or an unavailable tray boundary makes the overlay hide instead of guessing its position.
 
-Windows 11 x64 and .NET Framework 4.8 are the intended environment. No Python, browser, administrator rights, or network service is needed to run the executable. The preview binary is unsigned. UI menus are currently in Chinese; this repository provides English and Chinese documentation.
+Windows 11 x64 and .NET Framework 4.8 are the intended environment. No Python, browser, administrator rights, or network service is needed to run the executable. The binary is unsigned. English and Simplified Chinese are available in both the interface and the documentation.
 
-The application does **not** register startup automatically. The executable can be moved, but a scheduled task must be updated if its target path changes.
+The application does **not** register startup automatically. To enable it, use **Settings → Startup & Permissions**. The executable can be moved, but a scheduled task must be updated if its target path changes.
 
 ## What it does
 
 - Compact mode follows the native taskbar width: one centered app icon and a count for multi-window apps.
 - Hover reveals titles and 40-pixel close targets. App icons and scroll position stay fixed; grouped windows open in a second column.
 - App groups expand/collapse. Drag group headers to sort apps; drag child windows to reorder within a group.
-- Rename a window inline. Enter saves, Escape cancels, and an empty name or **恢复原标题** restores live window-title updates. This changes only the sidebar alias, not the file name or actual window title.
+- Rename a window inline. Enter saves, Escape cancels, and an empty name or **Restore Live Window Title** restores live window-title updates. This changes only the sidebar alias, not the file name or actual window title.
 - Click a background window to switch to it immediately, or a minimized window to restore it. Click a foreground window or double-click the same row to minimize it. Middle-click to maximize.
 - Right-click a group with a window count to close all its windows. Each window handles its own save prompts. Clicking another window dismisses the Shelf menu and delivers that click to the window.
 - Close uses the normal window-close request. The application can show save prompts or minimize to its own tray.
 - Mist-blue rows mark windows on a secondary display. Split-color groups contain windows on both primary and secondary displays.
-- Right-click an individual window and choose **在另一块显示器显示** (*Show on the other display*). Existing windows are moved; no new instance is launched. Minimized windows are positioned on the destination before restoration.
+- Right-click an individual window and choose **Show on Other Display**. Existing windows are moved; no new instance is launched. Minimized windows are positioned on the destination before restoration.
 - The list is centered when it fits and scrolls when it does not. It does not shrink its icons to fit.
 
 The top **⋯** menu offers settings, reload, pause, and exit. **Ctrl+Alt+F12** toggles the overlay if that hotkey is available. The notification-area icon provides pause/exit access too. Exiting reveals the original taskbar underneath.
@@ -53,7 +56,7 @@ On first run, files are created in `%LOCALAPPDATA%\WindowShelf`:
 | `preferences.json` | App order, collapsed groups, live-window aliases and window order |
 | `status.json` | Local diagnostic geometry/counts; not a window-title history |
 
-Choose **打开设置文件** (*Open settings file*) from **⋯**, edit/save JSON, then choose **重新加载设置** (*Reload settings*). Missing properties use defaults; out-of-range values are clamped. See [all parameters](docs/CONFIGURATION.en.md) and [settings.example.json](settings.example.json).
+Choose **⋯ → Settings** for everyday changes. To edit JSON directly, use **⋯ → Settings File → Open JSON**, then **Reload JSON**. Missing properties use defaults; out-of-range values are clamped. See [all parameters](docs/CONFIGURATION.en.md) and [settings.example.json](settings.example.json).
 
 An explicit `--data-dir "C:\SomeFolder\WindowShelfData"` overrides the default. Advanced portable setups may place a `window-shelf.data-dir` text file beside the EXE containing an absolute path or an EXE-relative data path. Never publish your actual data folder: aliases and executable paths can be private.
 
@@ -94,7 +97,7 @@ Add `--monitor-test` to exercise temporary test windows across two connected mon
 
 ## Scope and limitations
 
-- This is a preview, developed around a left-side vertical Windows 11 taskbar. It draws one overlay on the main taskbar; it does not install separate overlays on every display.
+- The supported layout is a left-side vertical Windows 11 taskbar. It draws one overlay on the main taskbar; it does not install separate overlays on every display.
 - It lists open windows, not browser tabs or inactive pinned apps. System Win+number shortcuts retain the native taskbar's order.
 - Grouping uses application identity/process path; unusual host processes may need special handling.
 - Aliases survive restarting the sidebar while their windows remain alive. Closing/reopening a document creates a new window identity and does not guarantee the alias returns.
