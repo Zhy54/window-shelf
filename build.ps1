@@ -15,7 +15,7 @@ $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+','/utf8
     ('/resource:' + (Join-Path $src 'languages/zh-CN.json') + ',WindowShelf.languages.zh-CN.json'),
     ('/out:' + (Join-Path $OutputDirectory 'WindowShelf.exe')),
     (Join-Path $src 'WindowShelf.cs'), (Join-Path $src 'AppSettings.cs'), (Join-Path $src 'ShelfLanguage.cs'),
-    (Join-Path $src 'ShelfSettingsForm.cs'), (Join-Path $src 'ShelfStartup.cs'))
+    (Join-Path $src 'ShelfSettingsForm.cs'), (Join-Path $src 'ShelfThemeSettings.cs'), (Join-Path $src 'ShelfThemes.cs'), (Join-Path $src 'ShelfThemeTests.cs'), (Join-Path $src 'ShelfStartup.cs'))
 & $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 Write-Output (Join-Path $OutputDirectory 'WindowShelf.exe')

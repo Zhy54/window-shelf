@@ -40,11 +40,19 @@
 
 `Background` 是主底色，`Header` 是顶栏，`Active` 是当前窗口，`Hover` 是悬停，`Secondary`/`SecondaryActive` 分别是副屏普通/当前窗口，`Accent` 是当前窗口细标记，`Close`/`CloseHover` 是关闭符号。标题文字用 `Text`，边线用 `Border`。图标本身保留原应用颜色。
 
+## 主题
+
+在「设置 → 主题」管理命名配色及切换规则。`Colors` 保存外观页配色，对应保留 ID `original`。旧配置升级后默认沿用该配色。
+
+`Themes.Mode` 可设为 `manual`、`windows-apps`、`windows-system` 或 `schedule`。跟随 Windows 时分别读取当前用户的 `AppsUseLightTheme` 和 `SystemUsesLightTheme`。`ManualId` 用于手动及回退主题，`LightId` 和 `DarkId` 用于自动切换。`Items` 中每个主题含独立的 `Id`、`Name` 和 `Colors`。
+
+`DarkStartMinute` 和 `LightStartMinute` 以本机午夜后的分钟数表示（0–1439）。两个时刻相同或无法获取 Windows 模式时用手动主题。删除某主题后，引用它的规则回退到 `original`。
+
 ## 状态与进阶修改
 
 `preferences.json` 保存 `Pinned`、`GroupOrder`、`Collapsed`、`GroupAliases`、`WindowAliases`、`WindowOrder`。这些字段由界面管理，旧版遗留的 `ExpandedWidth`、`CompactWidth`、`TopInset` 不再覆盖 `settings.json`。不要把窗口句柄当作关闭重开后的稳定文档标识。
 
-热键 Ctrl+Alt+F12、左侧主屏覆盖策略、300 毫秒布局计时器，以及图标提取/窗口筛选规则仍在源码中定义；修改这些需要重新编译。当前没有内置语言切换或自动深色主题切换。
+热键 Ctrl+Alt+F12、左侧主屏覆盖策略、300 毫秒布局计时器，以及图标提取/窗口筛选规则仍在源码中定义；修改这些需要重新编译。
 
 ## 界面语言
 

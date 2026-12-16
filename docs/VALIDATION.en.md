@@ -1,5 +1,9 @@
 # Validation
 
+## v1.1.0
+
+The isolated-desktop suite covers repeated taskbar raises, dual-monitor moves, gestures, theme selection and editing, legacy colors, bilingual settings, overnight schedule boundaries and palette painting. Windows mode changes and an elapsed sleep interval are simulated. Live Explorer stacking and foreground activation require validation on the interactive desktop.
+
 ## v0.1.2.4
 
 The build passed 69 regression checks. A temporary window verified outside-click delivery and automatic collapse for both the row menu and the header menu.

@@ -14,7 +14,7 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace WindowShelf {
-internal sealed class ShelfSettingsForm : Form {
+internal sealed partial class ShelfSettingsForm : Form {
     readonly string settingsPath;
     readonly string dataDirectory;
     readonly Action reload;
@@ -53,6 +53,7 @@ internal sealed class ShelfSettingsForm : Form {
             startupState = null;
             tabs.TabPages.Add(CreateAppearance());
             tabs.TabPages.Add(CreateStartup());
+            tabs.TabPages.Add(CreateThemePage());
             tabs.TabPages.Add(CreateAbout());
         } finally {
             tabs.ResumeLayout();
@@ -95,25 +96,7 @@ internal sealed class ShelfSettingsForm : Form {
     TabPage CreateAppearance() {
         var page = new TabPage(L.T("appearance"));
         var stack = Stack();
-        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = SystemColors.Window };
-        stack.Dock = DockStyle.Top;
-        stack.AutoScroll = false;
-        stack.AutoSize = true;
-        stack.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        stack.SizeChanged += delegate { viewport.AutoScrollMinSize = new Size(0, stack.Height); };
-        viewport.Controls.Add(stack);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
-        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8), WrapContents = false };
-        var apply = new Button { Text = L.T("applyAppearance"), AutoSize = true };
-        apply.Click += delegate { SaveAppearance(); };
-        footer.Controls.Add(apply);
-        layout.Controls.Add(viewport, 0, 0);
-        layout.Controls.Add(footer, 0, 1);
-        page.Controls.Add(layout);
+        page.Controls.Add(WithApplyFooter(stack, L.T("applyAppearance")));
 
         var grid = Grid();
         AddLanguageChoice(grid);
@@ -148,19 +131,31 @@ internal sealed class ShelfSettingsForm : Form {
         stack.Controls.Add(Note(L.T("compactWidthNote")));
 
         var palette = Grid();
-        ColorRow(palette, L.T("colorBackground"), "Background");
-        ColorRow(palette, L.T("colorHeader"), "Header");
-        ColorRow(palette, L.T("colorText"), "Text");
-        ColorRow(palette, L.T("colorBorder"), "Border");
-        ColorRow(palette, L.T("colorActive"), "Active");
-        ColorRow(palette, L.T("colorHover"), "Hover");
-        ColorRow(palette, L.T("colorSecondary"), "Secondary");
-        ColorRow(palette, L.T("colorSecondaryActive"), "SecondaryActive");
-        ColorRow(palette, L.T("colorAccent"), "Accent");
-        ColorRow(palette, L.T("colorClose"), "Close");
-        ColorRow(palette, L.T("colorCloseHover"), "CloseHover");
+        PaletteRows(palette, () => settings.Colors, () => true);
         stack.Controls.Add(palette);
         return page;
+    }
+
+    TableLayoutPanel WithApplyFooter(FlowLayoutPanel stack, string label) {
+        var viewport = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = SystemColors.Window };
+        stack.Dock = DockStyle.Top;
+        stack.AutoScroll = false;
+        stack.AutoSize = true;
+        stack.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        stack.SizeChanged += delegate { viewport.AutoScrollMinSize = new Size(0, stack.Height); };
+        viewport.Controls.Add(stack);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8), WrapContents = false };
+        var apply = new Button { Text = label, AutoSize = true };
+        apply.Click += delegate { SaveAppearance(); };
+        footer.Controls.Add(apply);
+        layout.Controls.Add(viewport, 0, 0);
+        layout.Controls.Add(footer, 0, 1);
+        return layout;
     }
 
     void AddLanguageChoice(TableLayoutPanel grid) {
@@ -194,12 +189,21 @@ internal sealed class ShelfSettingsForm : Form {
         Row(grid, label, input);
     }
 
-    void ColorRow(TableLayoutPanel grid, string label, string fieldName) {
+    Action PaletteRows(TableLayoutPanel grid, Func<ShelfPalette> palette, Func<bool> canEdit) {
+        Action refresh = delegate {};
+        foreach (string name in new[] { "Background", "Header", "Text", "Border", "Active", "Hover",
+            "Secondary", "SecondaryActive", "Accent", "Close", "CloseHover" })
+            refresh += ColorRow(grid, L.T("color" + name), name, palette, canEdit);
+        return refresh;
+    }
+
+    Action ColorRow(TableLayoutPanel grid, string label, string fieldName, Func<ShelfPalette> palette, Func<bool> canEdit) {
         FieldInfo field = typeof(ShelfPalette).GetField(fieldName);
         var button = new Button { Width = 120, Height = 30, UseVisualStyleBackColor = false };
         Action refresh = delegate {
-            Color color = ShelfPalette.Parse((string)field.GetValue(settings.Colors), (string)field.GetValue(new ShelfPalette()));
+            Color color = ShelfPalette.Parse((string)field.GetValue(palette()), (string)field.GetValue(new ShelfPalette()));
             button.Text = Hex(color);
+            button.Enabled = canEdit();
             button.BackColor = color;
             button.ForeColor = 299 * color.R + 587 * color.G + 114 * color.B > 141000 ? Color.Black : Color.White;
         };
@@ -207,11 +211,12 @@ internal sealed class ShelfSettingsForm : Form {
         button.Click += delegate {
             using (var picker = new ColorDialog { FullOpen = true, Color = button.BackColor }) {
                 if (picker.ShowDialog(this) != DialogResult.OK) return;
-                field.SetValue(settings.Colors, Hex(picker.Color));
+                field.SetValue(palette(), Hex(picker.Color));
                 refresh();
             }
         };
         Row(grid, label, button);
+        return refresh;
     }
 
     static string Hex(Color color) { return String.Format(CultureInfo.InvariantCulture, "#{0:X2}{1:X2}{2:X2}", color.R, color.G, color.B); }
@@ -222,7 +227,11 @@ internal sealed class ShelfSettingsForm : Form {
         try {
             string previous = AppSettings.Load(dataDirectory, false).Language;
             CommitAppearance();
-            if (!String.Equals(previous, settings.Language, StringComparison.OrdinalIgnoreCase)) BuildTabs();
+            if (!String.Equals(previous, settings.Language, StringComparison.OrdinalIgnoreCase)) {
+                int selected = tabs.SelectedIndex;
+                BuildTabs();
+                tabs.SelectedIndex = selected;
+            }
             Notify(L.T("appearanceSaved"), MessageBoxIcon.Information);
         } catch (Exception ex) {
             Notify(L.T("appearanceError") + ex.Message, MessageBoxIcon.Error);
@@ -363,7 +372,7 @@ internal sealed class ShelfSettingsForm : Form {
         bool reloaded = false;
         using (var form = new ShelfSettingsForm(directory, () => reloaded = true)) {
             var tabs = (TabControl)form.Controls[0];
-            if (tabs.TabPages.Count != 3 || !form.settings.ShowStartButton || !form.settings.ShowSearchButton)
+            if (tabs.TabPages.Count != 4 || !form.settings.ShowStartButton || !form.settings.ShowSearchButton)
                 throw new InvalidOperationException("Existing settings did not load the new controls and defaults.");
             form.settings.ExpandedWidth = 365;
             form.settings.ShowStartButton = false;

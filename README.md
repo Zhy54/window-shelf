@@ -12,6 +12,11 @@ A small Windows window switcher that overlays the application area of a **left-s
 
 *Illustration based on the proposed color scheme, with fictitious window titles. It is not a desktop screenshot. Original app icons keep their own colors.*
 
+## v1.1.0
+
+- Open **Settings → Themes** to create, duplicate, rename, edit, or delete named palettes. Light and Night Mist Blue presets are included. Existing Appearance colors remain the default after upgrading.
+- Pick a manual theme, follow the Windows app or system mode, or schedule light and dark themes on a daily timer. Windows app and system modes are separate choices. Daily schedules can cross midnight and are reevaluated on launch and after resume.
+
 ## v1.0.0
 
 - The Start, Search, pin and menu buttons stay in the compact strip while the shelf expands.
@@ -23,7 +28,7 @@ To upgrade, exit Shelf, extract the runtime ZIP over your installation and launc
 
 ## Download and run
 
-1. Open [Releases](https://github.com/Zhy54/window-shelf/releases) and download `WindowShelf-v1.0.0-win-x64.zip`.
+1. Open [Releases](https://github.com/Zhy54/window-shelf/releases) and download `WindowShelf-v1.1.0-win-x64.zip`.
 2. Extract the ZIP into a permanent folder, then run `WindowShelf.exe`.
 3. Keep the native vertical taskbar on the **left**. A horizontal/right-side taskbar or an unavailable tray boundary makes the overlay hide instead of guessing its position.
 

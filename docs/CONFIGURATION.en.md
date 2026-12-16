@@ -40,11 +40,19 @@ Use `#RRGGBB` inside `Colors`. Invalid colors fall back to that field's default.
 
 `Background` is the main surface, `Header` the top bar, `Active` the foreground row, `Hover` the hovered row, and `Secondary`/`SecondaryActive` the secondary-display rows. `Accent` marks the foreground window. `Close`/`CloseHover` color the close glyph; `Text` and `Border` control text and edges. App icons retain their original colors.
 
+## Themes
+
+Use **Settings → Themes** to manage named palettes and assign them to switching rules. `Colors` is the Appearance palette, also referenced by the reserved ID `original`. Upgrades from old settings default to that palette.
+
+`Themes.Mode` accepts `manual`, `windows-apps`, `windows-system`, or `schedule`. The Windows modes read `AppsUseLightTheme` and `SystemUsesLightTheme` for the current user. `ManualId` selects the manual and fallback palette. `LightId` and `DarkId` select the automatic palettes. Each entry in `Items` holds an `Id`, a `Name`, and its own `Colors`.
+
+`DarkStartMinute` and `LightStartMinute` count local minutes after midnight (0–1439). Equal times or an unavailable Windows setting use the manual palette. Deleting a palette sends its assignments back to `original`.
+
 ## State and advanced changes
 
 `preferences.json` stores `Pinned`, `GroupOrder`, `Collapsed`, `GroupAliases`, `WindowAliases`, and `WindowOrder`, managed by the UI. Legacy `ExpandedWidth`, `CompactWidth`, and `TopInset` state fields do not override `settings.json`. A window handle is not a stable document identity after reopening.
 
-Ctrl+Alt+F12, the primary-left overlay policy, the 300 ms layout timer, and window-filter/icon-extraction rules are defined in source and require rebuilding to change. There is no built-in language switch or automatic dark-theme switch.
+Ctrl+Alt+F12, the primary-left overlay policy, the 300 ms layout timer, and window-filter/icon-extraction rules are defined in source and require rebuilding to change.
 
 ## Interface languages
 

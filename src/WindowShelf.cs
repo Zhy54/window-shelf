@@ -11,9 +11,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.1.0")]
 [assembly: System.Reflection.AssemblyProduct("Window Shelf")]
 [assembly: System.Reflection.AssemblyTitle("Window Shelf")]
 [assembly: System.Reflection.AssemblyCompany("Zhy54")]
@@ -307,11 +307,13 @@ class WindowCatalog : IDisposable {
     public void Dispose(){foreach(var w in cache.Values)w.Icon.Dispose();cache.Clear();}
 }
 class ShelfRow {public string Group;public WindowItem Window;public bool Header,Child;public Rectangle Bounds;}
-class ShelfForm : Form {
+partial class ShelfForm : Form {
     string detailGroup;
     int detailScroll;
     public ShelfModel Model;
-    AppSettings settings; DateTime lastScan=DateTime.MinValue;
+    AppSettings settings;
+    ShelfPalette palette;
+    DateTime lastScan=DateTime.MinValue;
     WindowCatalog catalog=new WindowCatalog();
     List<ShelfRow> rows=new List<ShelfRow>();
     System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
@@ -330,7 +332,7 @@ class ShelfForm : Form {
         Directory.CreateDirectory(dataPath);settings=AppSettings.Load(dataPath,!test);L.Select(settings.Language,dataPath);catalog.IconSize=settings.IconSize;Model=new ShelfModel(LoadPreferences());
         if(Model.Pref.LayoutVersion<3){Model.Pref.CompactWidth=0;Model.Pref.ExpandedWidth=280;Model.Pref.Pinned=false;Model.Pref.LayoutVersion=3;}
         if(Model.Pref.LayoutVersion<4){Model.Pref.TopInset=0;Model.Pref.LayoutVersion=4;}
-        Text="Window Shelf · 窗口侧栏";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=Program.UiVerification;TopMost=true;AutoScaleMode=AutoScaleMode.None;BackColor=C(settings.Colors.Background,"#F3F4F6");
+        Text="Window Shelf · 窗口侧栏";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=Program.UiVerification;TopMost=true;AutoScaleMode=AutoScaleMode.None;RefreshTheme(DateTime.Now);
         SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.UserPaint|ControlStyles.ResizeRedraw,true);
         SetStyle(ControlStyles.StandardDoubleClick,true);
         SetFonts(1);MinimumSize=new Size(70,90);KeyPreview=true;
@@ -360,8 +362,19 @@ class ShelfForm : Form {
     void SetFonts(float s){scale=s;rowHeight=(int)Math.Round(settings.RowHeight*s);headerHeight=(int)Math.Round(settings.HeaderHeight*s);if(regular!=null){regular.Dispose();bold.Dispose();small.Dispose();}regular=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Regular,GraphicsUnit.Pixel);bold=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Bold,GraphicsUnit.Pixel);small=new Font("Microsoft YaHei UI",12*s,FontStyle.Regular,GraphicsUnit.Pixel);Font=regular;}
     int S(int v){return (int)Math.Round(v*scale);}
     static Color C(string hex,string fallback){return ShelfPalette.Parse(hex,fallback);}
-    void ReloadSettings(){if(editor!=null)FinishRename(true);string folder=Path.GetDirectoryName(statePath);settings=AppSettings.Load(folder,true);L.Select(settings.Language,folder);if(trayIcon!=null)trayIcon.Text=L.TrayText();tip.SetToolTip(this,null);hover=-1;catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};BackColor=C(settings.Colors.Background,"#F3F4F6");SetFonts(scale);RefreshWindows();UpdatePlacement();Invalidate();}
-    void Tick(){if(IsDisposed)return;try{tick++;if((DateTime.UtcNow-lastScan).TotalMilliseconds>=settings.RefreshIntervalMs&&!dragging&&editor==null){lastScan=DateTime.UtcNow;RefreshWindows();}UpdatePlacement();if(tick%6==0)WriteStatus();}catch(Exception e){WriteError(e);}}
+    void RefreshTheme(DateTime now) {
+        var current = settings.Themes.Resolve(settings.Colors, now);
+        if (ReferenceEquals(palette, current)) return;
+        palette = current;
+        BackColor = C(palette.Background, "#F3F4F6");
+        if (editor != null) {
+            editor.BackColor = BackColor;
+            editor.ForeColor = C(palette.Text, "#303844");
+        }
+        Invalidate();
+    }
+    void ReloadSettings(){if(editor!=null)FinishRename(true);string folder=Path.GetDirectoryName(statePath);settings=AppSettings.Load(folder,true);L.Select(settings.Language,folder);if(trayIcon!=null)trayIcon.Text=L.TrayText();tip.SetToolTip(this,null);hover=-1;catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};RefreshTheme(DateTime.Now);SetFonts(scale);RefreshWindows();UpdatePlacement();Invalidate();}
+    void Tick(){if(IsDisposed)return;try{tick++;RefreshTheme(DateTime.Now);if((DateTime.UtcNow-lastScan).TotalMilliseconds>=settings.RefreshIntervalMs&&!dragging&&editor==null){lastScan=DateTime.UtcNow;RefreshWindows();}UpdatePlacement();if(tick%6==0)WriteStatus();}catch(Exception e){WriteError(e);}}
     void WriteError(Exception e){try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(statePath),"last-error.txt"),e.GetType().Name+": "+e.Message);}catch{}}
     public void RefreshWindows(){Model.Windows=catalog.Scan(Model.Pref);bool changed=false;
         foreach(var g in Model.Windows.Select(w=>w.Group).Distinct()){
@@ -462,8 +475,8 @@ class ShelfForm : Form {
         return new Rectangle(rail-(count-index)*slot,0,slot,headerHeight);
     }
     void DrawHeader(Graphics g){
-        using(var brush=new SolidBrush(C(settings.Colors.Header,"#E9ECF0")))g.FillRectangle(brush,0,0,Width,headerHeight);
-        var color=C(settings.Colors.Text,"#303844");var start=HeaderSlot(HeaderButton.Start);
+        using(var brush=new SolidBrush(C(palette.Header,"#E9ECF0")))g.FillRectangle(brush,0,0,Width,headerHeight);
+        var color=C(palette.Text,"#303844");var start=HeaderSlot(HeaderButton.Start);
         if(!start.IsEmpty){
             int tile=Math.Max(3,Math.Min(S(6),(start.Width-2)/2)),gap=Math.Max(1,S(2));
             int x=start.Left+(start.Width-tile*2-gap)/2,y=(headerHeight-tile*2-gap)/2;
@@ -496,19 +509,19 @@ class ShelfForm : Form {
     void TextAt(Graphics g,string text,Font f,Rectangle rect,Color color){if(rect.Width>0)TextRenderer.DrawText(g,text,f,rect,color,TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding);}
     protected override void OnPaint(PaintEventArgs e){
         base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;bool narrow=ClientSize.Width<S(150);
-        using(var border=new Pen(C(settings.Colors.Border,"#D8DDE4")))g.DrawLine(border,ClientSize.Width-1,0,ClientSize.Width-1,Height);
+        using(var border=new Pen(C(palette.Border,"#D8DDE4")))g.DrawLine(border,ClientSize.Width-1,0,ClientSize.Width-1,Height);
         var clip=g.Save();g.SetClip(new Rectangle(0,headerHeight,Width,Math.Max(0,Height-headerHeight)));
         foreach(int i in Enumerable.Range(0,rows.Count).OrderBy(index=>DetailRow(rows[index]))){
             var r=rows[i];if(!RowVisible(r)||r.Bounds.Bottom<headerHeight||r.Bounds.Top>Height)continue;
             var rowState=g.Save();if(DetailRow(r)){g.SetClip(r.Bounds,CombineMode.Intersect);using(var fill=new SolidBrush(BackColor))g.FillRectangle(fill,r.Bounds);}
             bool selected=r.Window!=null&&r.Window.Handle==active;
             bool secondary=SecondaryRow(r);
-            if(secondary){using(var b=new SolidBrush(selected?C(settings.Colors.SecondaryActive,"#C5D6EC"):C(settings.Colors.Secondary,"#DCE5F2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));
-                if(r.Header&&Model.Children(r.Group).Any(w=>!w.Secondary)){using(var b=new SolidBrush(C(settings.Colors.Background,"#F3F4F6")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,(Width-7)/2,rowHeight-2));}
-            }else if(selected||i==hover){using(var b=new SolidBrush(selected?C(settings.Colors.Active,"#E2E7ED"):C(settings.Colors.Hover,"#E9EDF2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));}
-            if(selected){using(var b=new SolidBrush(C(settings.Colors.Accent,"#56759A")))g.FillRectangle(b,new Rectangle(r.Bounds.Left+1,r.Bounds.Y+S(7),S(3),rowHeight-S(14)));}
-            var fg=C(settings.Colors.Text,"#303844");var items=Model.Children(r.Group);var iconBounds=IconRect(r);DrawAppIcon(g,r.Header?items[0].Icon:r.Window.Icon,iconBounds.X,iconBounds.Y);
-            if(r.Header)TextAt(g,items.Count.ToString(),bold,new Rectangle(iconBounds.Right+S(4),r.Bounds.Y,Math.Max(0,IconRailWidth()-iconBounds.Right-S(6)),rowHeight),C(settings.Colors.Close,"#66717E"));
+            if(secondary){using(var b=new SolidBrush(selected?C(palette.SecondaryActive,"#C5D6EC"):C(palette.Secondary,"#DCE5F2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));
+                if(r.Header&&Model.Children(r.Group).Any(w=>!w.Secondary)){using(var b=new SolidBrush(C(palette.Background,"#F3F4F6")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,(Width-7)/2,rowHeight-2));}
+            }else if(selected||i==hover){using(var b=new SolidBrush(selected?C(palette.Active,"#E2E7ED"):C(palette.Hover,"#E9EDF2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));}
+            if(selected){using(var b=new SolidBrush(C(palette.Accent,"#56759A")))g.FillRectangle(b,new Rectangle(r.Bounds.Left+1,r.Bounds.Y+S(7),S(3),rowHeight-S(14)));}
+            var fg=C(palette.Text,"#303844");var items=Model.Children(r.Group);var iconBounds=IconRect(r);DrawAppIcon(g,r.Header?items[0].Icon:r.Window.Icon,iconBounds.X,iconBounds.Y);
+            if(r.Header)TextAt(g,items.Count.ToString(),bold,new Rectangle(iconBounds.Right+S(4),r.Bounds.Y,Math.Max(0,IconRailWidth()-iconBounds.Right-S(6)),rowHeight),C(palette.Close,"#66717E"));
             if(narrow){g.Restore(rowState);continue;}
             int x=LabelX(r);
             if(r.Header){
@@ -518,15 +531,15 @@ class ShelfForm : Form {
             }else{
                 string display=r.Window.Label;
                 TextAt(g,display,regular,new Rectangle(x,r.Bounds.Y,Width-x-S(settings.CloseButtonWidth+5),rowHeight),fg);
-                var cr=CloseRect(r);int cx=cr.X+cr.Width/2,cy=cr.Y+cr.Height/2;using(var pen=new Pen(i==hover?C(settings.Colors.CloseHover,"#A53841"):C(settings.Colors.Close,"#66717E"),S(2))){g.DrawLine(pen,cx-S(7),cy-S(7),cx+S(7),cy+S(7));g.DrawLine(pen,cx+S(7),cy-S(7),cx-S(7),cy+S(7));}
+                var cr=CloseRect(r);int cx=cr.X+cr.Width/2,cy=cr.Y+cr.Height/2;using(var pen=new Pen(i==hover?C(palette.CloseHover,"#A53841"):C(palette.Close,"#66717E"),S(2))){g.DrawLine(pen,cx-S(7),cy-S(7),cx+S(7),cy+S(7));g.DrawLine(pen,cx+S(7),cy-S(7),cx-S(7),cy+S(7));}
             }
             g.Restore(rowState);
         }
-        if(dragging&&drop>=0&&drop<rows.Count){int yy=dropAfter?rows[drop].Bounds.Bottom:rows[drop].Bounds.Top;using(var p=new Pen(C(settings.Colors.Accent,"#56759A"),2))g.DrawLine(p,5,yy,Width-6,yy);}
+        if(dragging&&drop>=0&&drop<rows.Count){int yy=dropAfter?rows[drop].Bounds.Bottom:rows[drop].Bounds.Top;using(var p=new Pen(C(palette.Accent,"#56759A"),2))g.DrawLine(p,5,yy,Width-6,yy);}
         g.Restore(clip);
         DrawHeader(g);
-        if(rows.Count==0)TextAt(g,L.T("emptyList"),regular,new Rectangle(S(8),headerHeight+S(12),Width-S(16),rowHeight),Color.Gray);
-        if(MaxScroll()>0){int h=Math.Max(S(24),(Height-headerHeight)*(Height-headerHeight)/(Model.Groups().Count*rowHeight));int y=headerHeight+(Height-headerHeight-h)*scroll/MaxScroll();using(var b=new SolidBrush(C(settings.Colors.Close,"#66717E")))g.FillRectangle(b,IconRailWidth()-3,y,2,h);}
+        if(rows.Count==0)TextAt(g,L.T("emptyList"),regular,new Rectangle(S(8),headerHeight+S(12),Width-S(16),rowHeight),C(palette.Text,"#303844"));
+        if(MaxScroll()>0){int h=Math.Max(S(24),(Height-headerHeight)*(Height-headerHeight)/(Model.Groups().Count*rowHeight));int y=headerHeight+(Height-headerHeight-h)*scroll/MaxScroll();using(var b=new SolidBrush(C(palette.Close,"#66717E")))g.FillRectangle(b,IconRailWidth()-3,y,2,h);}
     }
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int h=Hit(e.Location);
         if(e.Y<headerHeight&&down<0&&!dragging){
@@ -626,7 +639,7 @@ class ShelfForm : Form {
     void MoveToOtherScreen(WindowItem w){string error;if(!WindowMover.Move(w,true,out error))tip.Show(error,this,8,headerHeight,3500);else{RefreshWindows();Invalidate();}}
     void Rename(ShelfRow r){
         if(editor!=null)FinishRename(true);editingRow=r;hoverExpanded=true;UpdatePlacement();
-        editor=new TextBox{Text=r.Header?Model.GroupLabel(r.Group):r.Window.Label,Font=regular,BorderStyle=BorderStyle.FixedSingle,BackColor=Color.White,ForeColor=C(settings.Colors.Text,"#303844")};
+        editor=new TextBox{Text=r.Header?Model.GroupLabel(r.Group):r.Window.Label,Font=regular,BorderStyle=BorderStyle.FixedSingle,BackColor=this.BackColor,ForeColor=C(palette.Text,"#303844")};
         Controls.Add(editor);PlaceEditor();tip.Hide(this);
         editor.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Enter||e.KeyCode==Keys.Escape){e.SuppressKeyPress=true;e.Handled=true;FinishRename(e.KeyCode==Keys.Enter);}};
         editor.LostFocus+=delegate{if(!finishingEdit)FinishRename(true);};
@@ -696,7 +709,11 @@ class ShelfForm : Form {
         Save();if(hotkey)Native.UnregisterHotKey(Handle,1);if(trayIcon!=null){trayIcon.Visible=false;trayIcon.Dispose();}
         if(notificationIcon!=null)notificationIcon.Dispose();
         if(shelfIcon!=null){Icon=null;shelfIcon.Dispose();}
-        catalog.Dispose();tip.Dispose();base.OnFormClosed(e);
+        catalog.Dispose();base.OnFormClosed(e);
+    }
+    protected override void Dispose(bool disposing) {
+        if (disposing) tip.Dispose();
+        base.Dispose(disposing);
     }
     public void WriteStatus(){try{File.WriteAllText(diagnosticPath,new JavaScriptSerializer().Serialize(new {utc=DateTime.UtcNow.ToString("o"),visible=Visible,paused=paused,boundaryValid=!temporarilyHidden,bounds=new {x=Left,y=Top,width=Width,height=Height},tray=new {x=trayRect.X,y=trayRect.Y,width=trayRect.Width,height=trayRect.Height},windowCount=Model.Windows.Count,groupCount=Model.Groups().Count,rowCount=rows.Count,expanded=Model.Pref.Pinned||hoverExpanded,pinned=Model.Pref.Pinned,inlineEditing=editor!=null,compactWidth=Model.Pref.CompactWidth,expandedWidth=settings.ExpandedWidth,hotkey=hotkey,rows=rows.Select(r=>new{header=r.Header,handle=(r.Header?Model.Children(r.Group)[0].Handle:r.Window.Handle).ToInt64(),y=r.Bounds.Y,height=r.Bounds.Height,alias=!r.Header&&!String.IsNullOrEmpty(r.Window.Alias)}).ToArray(),fixtures=Model.Windows.Where(w=>w.Title.StartsWith("WindowShelf 验证窗口")).Select(w=>new{handle=w.Handle.ToInt64(),title=w.Title,label=w.Label}).ToArray()}),new UTF8Encoding(false));}catch{}}
     public void RunUiTests(List<string> results){
@@ -753,8 +770,11 @@ class ShelfForm : Form {
         using(var flyout=new Form{ShowInTaskbar=false,TopMost=true}){
             // Non-activating fixtures: no change to the real taskbar or app windows.
             IntPtr a=overlay.Handle,b=taskbar.Handle,c=flyout.Handle;
-            foreach(var h in new[]{a,b,c})Native.SetWindowPos(h,new IntPtr(-1),-30000,-30000,2,2,0x250);
-            Assert(Native.IsAbove(b,a)&&Native.IsAbove(c,b),"fixture reproduces background taskbar overlap",results);
+            foreach (var handle in new[] { a, b, c }) {
+                if (!Native.SetWindowPos(handle, new IntPtr(-1), -30000, -30000, 2, 2, 0x250))
+                    throw new InvalidOperationException("Could not position a z-order test window.");
+            }
+            Assert(Native.IsWindowVisible(b)&&Native.IsAbove(b,a)&&Native.IsAbove(c,b),"fixture reproduces background taskbar overlap",results);
             IntPtr foreground=Native.GetForegroundWindow();Native.RECT before,after;Native.GetWindowRect(a,out before);
             Assert(Native.KeepAboveTaskbar(a,b),"repair without taskbar foreground",results);
             Native.GetWindowRect(a,out after);
@@ -763,8 +783,17 @@ class ShelfForm : Form {
             Assert(Native.GetForegroundWindow()==foreground,"z-order repair preserves foreground",results);
             Assert(before.Rect==after.Rect,"z-order repair preserves geometry",results);
             Assert(!Native.KeepAboveTaskbar(a,b),"already-correct z-order is unchanged",results);
-            Native.SetWindowPos(b,new IntPtr(-1),0,0,0,0,0x213);
+            Assert(Native.SetWindowPos(b,new IntPtr(-1),0,0,0,0,0x213),"fixture request to raise the taskbar succeeds",results);
+            Assert(Native.IsAbove(b,a)&&Native.IsAbove(b,c),"fixture taskbar actually rises above the overlay and flyout",results);
             Assert(Native.KeepAboveTaskbar(a,b)&&Native.IsAbove(a,b),"repeated taskbar raise recovers",results);
+
+            Assert(Native.SetWindowPos(c,new IntPtr(-1),0,0,0,0,0x213)&&
+                Native.SetWindowPos(b,c,0,0,0,0,0x213)&&Native.IsAbove(c,b)&&Native.IsAbove(b,a),
+                "fixture taskbar can rise below an existing flyout",results);
+            Assert(Native.KeepAboveTaskbar(a,b)&&Native.IsAbove(a,b)&&Native.IsAbove(c,a),
+                "repeated raise below a flyout preserves the flyout's position",results);
+            Assert(Native.GetForegroundWindow()==foreground&&Native.GetWindowRect(a,out after)&&before.Rect==after.Rect,
+                "repeated repairs preserve overlay geometry and foreground",results);
         }
     }
     public void RunMonitorTests(List<string> results){
@@ -849,6 +878,8 @@ static class Program {
     public static bool UiVerification;
     [STAThread] static void Main(string[] args){
         try{Native.SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
+        if (args.Length > 0 && args[0] == "--selftest")
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         if(args.Length==4&&args[0]=="--update-startup"){
             Environment.ExitCode=ShelfStartup.ApplyFromCommandLine(args[1],args[2],args[3]);return;
@@ -861,9 +892,16 @@ static class Program {
         if(args.Length>0&&args[0]=="--selftest"){
             string path=args.Length>1?args[1]:Path.Combine(data,"selftest.json");Directory.CreateDirectory(Path.GetDirectoryName(path));var results=new List<string>();
             try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}
-                if(args.Contains("--settings-test")){
+                if (args.Contains("--theme-test")) {
+                    ShelfThemeTests.Run(Path.GetDirectoryName(path), results);
+                    using (var form = new ShelfForm(Path.Combine(Path.GetDirectoryName(path), "theme-state"), true))
+                        form.VerifyThemePainting(Path.GetDirectoryName(path), results);
+                }
+                if (args.Contains("--settings-ui-test") || args.Contains("--settings-test")) {
                     using(var icon=new Icon(typeof(ShelfForm),"WindowShelf.ico"))results.Add("PASS: installed tray icon resource loads");
                     ShelfSettingsForm.VerifyRoundTrip(Path.GetDirectoryName(path));results.Add("PASS: settings, built-in and external languages round trip; bottom appearance row fits at minimum size");
+                }
+                if(args.Contains("--settings-test")){
                     ShelfStartup.VerifyRoundTrip();results.Add("PASS: disposable login task registered, read and disabled");}
                 File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=true,tests=results}));}
             catch(Exception e){File.WriteAllText(path,new JavaScriptSerializer().Serialize(new{passed=false,tests=results,error=e.ToString()}));Environment.ExitCode=1;}return;

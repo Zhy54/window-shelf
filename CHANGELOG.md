@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.1.0
+
+- Open **Settings → Themes** to create, duplicate, rename, edit, or delete named palettes. Light and Night Mist Blue presets are included. Existing Appearance colors remain the default after upgrading.
+- Pick a manual theme, follow the Windows app or system mode, or schedule light and dark themes on a daily timer. Windows app and system modes are separate choices. Daily schedules can cross midnight and are reevaluated on launch and after resume.
+
 ## v1.0.0
 
 - The Start, Search, pin and menu buttons stay in the compact strip while the shelf expands.
