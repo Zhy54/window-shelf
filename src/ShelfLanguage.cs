@@ -31,6 +31,18 @@ internal static class L {
 
     public static string DirectoryFor(string dataDirectory) { return Path.Combine(dataDirectory, "languages"); }
 
+    public static string PrepareDirectory(string dataDirectory) {
+        string directory = DirectoryFor(dataDirectory);
+        Directory.CreateDirectory(directory);
+        string example = Path.Combine(directory, "en.json.example");
+        if (!File.Exists(example)) {
+            using (var source = Assembly.GetExecutingAssembly().GetManifestResourceStream("WindowShelf.languages.en.json"))
+            using (var file = new FileStream(example, FileMode.CreateNew, FileAccess.Write))
+                source.CopyTo(file);
+        }
+        return directory;
+    }
+
     public static List<LanguagePack> Available(string dataDirectory) {
         var packs = new List<LanguagePack> { Chinese, English };
         string directory = DirectoryFor(dataDirectory);

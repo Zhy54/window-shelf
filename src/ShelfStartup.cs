@@ -51,10 +51,19 @@ internal sealed class ShelfStartup {
 
         dynamic action = definition.Actions.Item(1);
         dynamic trigger = definition.Triggers.Item(1);
-        if (action.Type != 0 || !String.Equals((string)action.Path, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase) ||
-            !String.IsNullOrWhiteSpace((string)action.Arguments) || trigger.Type != LogonTrigger ||
-            !SameUser((string)trigger.UserId, identity))
-            throw new InvalidOperationException(L.T("taskDifferentProgram"));
+        if (action.Type != 0 || !String.IsNullOrWhiteSpace((string)action.Arguments) ||
+            trigger.Type != LogonTrigger || !SameUser((string)trigger.UserId, identity))
+            throw new InvalidOperationException(L.T("taskMismatch"));
+
+        string startupPath = action.Path;
+        string currentPath = Application.ExecutablePath;
+        if (!String.Equals(startupPath, currentPath, StringComparison.OrdinalIgnoreCase)) {
+            string startupFile = Path.GetFileName(startupPath);
+            string currentFile = Path.GetFileName(currentPath);
+            bool sameName = String.Equals(startupFile, currentFile, StringComparison.OrdinalIgnoreCase);
+            throw new InvalidOperationException(L.F("taskDifferentProgram",
+                sameName ? startupPath : startupFile, sameName ? currentPath : currentFile));
+        }
     }
 
     public static ShelfStartup Read() { return Read(TaskName); }

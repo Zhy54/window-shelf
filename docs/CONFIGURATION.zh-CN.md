@@ -2,11 +2,11 @@
 
 [返回说明](../README.zh-CN.md)
 
-编辑数据目录中的 `settings.json`，保存后使用“⋯ → 重新加载设置”。尺寸按 DPI 缩放，毫秒不缩放。示例中的 `preferences.json` 不是参数文件，通常无需手动修改。
+编辑[数据目录](../README.zh-CN.md#登录启动升级与数据)中的 `settings.json`，保存后选择「⋯ → 设置文件 → 重新加载 JSON」。尺寸按 DPI 缩放，时间单位为毫秒。参见[示例配置](../settings.example.json)。
 
 | 参数 | 默认值 | 有效范围 | 说明 |
 |---|---|---|---|
-| `ExpandedWidth` | `280` | 220–800 | 展开宽度；收起宽度始终跟随原生任务栏。 |
+| `ExpandedWidth` | `280` | 220–800 | 展开宽度，实际不小于窄栏宽度。 |
 | `IconSize` | `32` | 16, 32, 48 | 标准逻辑图标尺寸，推荐 32；清晰度还取决于应用资源。 |
 | `FontSize` | `16` | 10–28 | 文字大小，单位为逻辑像素。 |
 | `FontFamily` | `Microsoft YaHei UI` | string | 已安装字体名称，也可填写 Segoe UI。 |
@@ -15,10 +15,24 @@
 | `HoverExpandDelayMs` | `180` | 0–3000 | 悬停展开延迟；由 300 毫秒界面计时器检查。 |
 | `HoverCollapseDelayMs` | `450` | 100–5000 | 鼠标离开后收起延迟。 |
 | `RefreshIntervalMs` | `900` | 300–5000 | 窗口、标题、屏幕归属的刷新间隔，受界面计时器粒度影响。 |
-| `TopInset` | `0` | 0–500 | 顶部不覆盖高度；测试布局约 96 可保留原来的开始/搜索区域。 |
-| `ChildIndent` | `12` | 0–24 | 子窗口图标距第二列左边缘的距离，标题紧随图标。 |
-| `CloseButtonWidth` | `40` | 32–64 | 关闭按钮点击区域宽度；收起时隐藏且不响应关闭。 |
+| `TopInset` | `0` | 0–500 | 侧栏上方留空高度。 |
+| `ChildIndent` | `12` | 0–24 | 组内窗口图标的缩进。 |
+| `CloseButtonWidth` | `40` | 32–64 | 标题区关闭按钮宽度。窄栏贴边按钮按图标旁的可用空间调整。 |
 | `CenterList` | `true` | true / false | 内容放得下时居中；false 从顶部开始。 |
+| `ShowStartButton` | `true` | true / false | 显示开始和系统快捷菜单按钮。 |
+| `ShowSearchButton` | `true` | true / false | 显示 Windows 搜索按钮。 |
+| `RightSide` | `false` | true / false | 开启后靠右，默认靠左。 |
+| `RailWidth` | `92` | 72–140 | 独立栏宽。同侧竖向任务栏使用其实际宽度。 |
+| `ReserveSpace` | `false` | true / false | 按固定或收起状态预留工作区。 |
+| `Reading` | `false` | true / false | 未固定时悬停显示标题。 |
+| `Neighbours` | `0` | 0, 2, 4, 6 | 上下相邻标题总数，接近边缘时可能较少。 |
+| `AllMembers` | `false` | true / false | 固定时列出全部组员。 |
+| `CustomGroups` | `false` | true / false | 使用已保存的自定义组合，优先于 AllMembers。 |
+| `ShowGroupCount` | `true` | true / false | 角标和悬停数量。顶栏总数和整组关闭菜单上的数量仍保留。 |
+| `GroupIndicator` | `0` | 0–3 | 0 关闭，1 底色，2 边线，3 两者。 |
+| `EdgeClose` | `false` | true / false | 悬停时贴边关闭，含窄栏中的单窗口。 |
+| `TrayContent` | `0` | 0–2 | 0 同色，1 月历，2 本地待办。需固定、预留空间且竖向托盘旁有空位。 |
+| `Displays` | `{}` | object | 以 Windows 显示器名称为键，值为 `all` 全部、`local` 仅本屏或 `off` 关闭。主屏默认全部，其他屏默认关闭。 |
 
 ## 配色
 
@@ -37,8 +51,11 @@
 | `Accent` | `#56759A` |
 | `Close` | `#66717E` |
 | `CloseHover` | `#A53841` |
+| `GroupLine` | `#507BA4` |
+| `GroupBadge` | `#386799` |
+| `GroupCue` | `#008578` |
 
-`Background` 是主底色，`Header` 是顶栏，`Active` 是当前窗口，`Hover` 是悬停，`Secondary`/`SecondaryActive` 分别是副屏普通/当前窗口，`Accent` 是当前窗口细标记，`Close`/`CloseHover` 是关闭符号。标题文字用 `Text`，边线用 `Border`。图标本身保留原应用颜色。
+GroupLine 控制组连线和分组底色，GroupBadge 控制角标，GroupCue 控制可选的图标底色及边线。Secondary 和 SecondaryActive 标出副屏窗口，Accent 标记前台窗口。Close 用于滚动指示，CloseHover 用于可见的关闭符号。Border 为兼容字段。
 
 ## 主题
 
@@ -48,11 +65,11 @@
 
 `DarkStartMinute` 和 `LightStartMinute` 以本机午夜后的分钟数表示（0–1439）。两个时刻相同或无法获取 Windows 模式时用手动主题。删除某主题后，引用它的规则回退到 `original`。
 
-## 状态与进阶修改
+## 本地状态
 
-`preferences.json` 保存 `Pinned`、`GroupOrder`、`Collapsed`、`GroupAliases`、`WindowAliases`、`WindowOrder`。这些字段由界面管理，旧版遗留的 `ExpandedWidth`、`CompactWidth`、`TopInset` 不再覆盖 `settings.json`。不要把窗口句柄当作关闭重开后的稳定文档标识。
+`preferences.json` 保存固定状态、排序、别名和分组选择。CustomDefaultOpen 表示初始展开状态，CustomExceptions 列出取相反状态的应用组。切换预设会保留已有组合，直到在新预设下点击某组开始新组合。建议通过界面操作。关闭文档再打开后窗口标识可能改变。
 
-热键 Ctrl+Alt+F12、左侧主屏覆盖策略、300 毫秒布局计时器，以及图标提取/窗口筛选规则仍在源码中定义；修改这些需要重新编译。
+`local-tasks.json` 是 UTF-8 明文 JSON 数组，条目示例为 `{"Text":"检查草稿","Done":false}`。更换数据目录前请备份此文件。
 
 ## 界面语言
 

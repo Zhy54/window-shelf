@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.2
+
+- Dock on either edge, with an independent icon rail or over a matching vertical taskbar. Reserve space for maximized windows and choose which windows each display lists.
+- Keep selected groups open, preview folded groups on hover, and restore a custom layout. Reading mode can show adjacent titles. Window counts, group accents and edge close targets have independent controls.
+- Put a calendar, local tasks or matching background beside a vertical system tray when pinned with space reserved.
+- Add Warm Paper, Graphite and two high-contrast themes, separate group colors, stricter color validation and an English language pack template.
+- Reduce repeated layout work when switching settings pages. Read startup status in the background and keep the shelf in place during Snipaste capture.
+
 ## v1.1.0
 
 - Open **Settings → Themes** to create, duplicate, rename, edit, or delete named palettes. Light and Night Mist Blue presets are included. Existing Appearance colors remain the default after upgrading.

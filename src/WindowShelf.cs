@@ -11,9 +11,9 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.2.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.1.2")]
 [assembly: System.Reflection.AssemblyProduct("Window Shelf")]
 [assembly: System.Reflection.AssemblyTitle("Window Shelf")]
 [assembly: System.Reflection.AssemblyCompany("Zhy54")]
@@ -28,6 +28,8 @@ static class Native {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr p,IntPtr after,string cls,string title);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int command);
+    public const int SW_SHOWNORMAL = 1;
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -74,7 +76,13 @@ static class Native {
         // Insert directly above the taskbar, below existing menus/flyouts. Do not activate,
         // move, resize, or reorder its hidden owner. Explorer need not be foreground.
         IntPtr previous=GetWindow(taskbar,3);
-        return SetWindowPos(window,previous==IntPtr.Zero?new IntPtr(-1):previous,0,0,0,0,0x213);
+        SetWindowPos(window,previous==IntPtr.Zero?new IntPtr(-1):previous,0,0,0,0,0x213);
+        if(IsAbove(window,taskbar))return true;
+        // Hidden tool windows can be unusable insertion anchors. Keep visible flyouts above us.
+        previous=GetWindow(taskbar,3);
+        while(previous!=IntPtr.Zero&&!IsWindowVisible(previous))previous=GetWindow(previous,3);
+        if(previous!=window)SetWindowPos(window,previous==IntPtr.Zero?new IntPtr(-1):previous,0,0,0,0,0x213);
+        return IsAbove(window,taskbar);
     }
     [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
     [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr h,int id);
@@ -177,7 +185,7 @@ static class FrameApp {
 }
 class WindowItem {
     public DateTime IconRefreshAt=DateTime.MaxValue;
-    public IntPtr Handle; public int Pid; public string Id,Group,App,Title,Alias,Path; public Bitmap Icon;public bool Secondary;
+    public IntPtr Handle; public int Pid; public string Id,Group,App,Title,Alias,Path,Display; public Bitmap Icon;public bool Secondary;
     public string Label {get{return String.IsNullOrWhiteSpace(Alias)?Title:Alias;}}
 }
 static class WindowMover {
@@ -190,9 +198,9 @@ static class WindowMover {
         int screenY=target.WorkingArea.Top+Math.Max(0,Math.Min(y,target.WorkingArea.Height-height));
         return new Rectangle(screenX-(target.WorkingArea.Left-target.Bounds.Left),screenY-(target.WorkingArea.Top-target.Bounds.Top),width,height);
     }
-    public static bool Move(WindowItem w,bool reveal,out string error){
+    public static bool Move(WindowItem w,bool reveal,out string error,string destination=null){
         error="";if(!Native.IsWindow(w.Handle)||Native.Pid(w.Handle)!=w.Pid){error=L.T("moveWindowGone");return false;}
-        var source=Screen.FromHandle(w.Handle);var target=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName!=source.DeviceName);
+        var source=Screen.FromHandle(w.Handle);var target=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName!=source.DeviceName&&(destination==null||s.DeviceName==destination));
         if(target==null){error=L.T("moveNoMonitor");return false;}
         var p=new Native.WINDOWPLACEMENT{Length=Marshal.SizeOf(typeof(Native.WINDOWPLACEMENT))};
         if(!Native.GetWindowPlacement(w.Handle,ref p)){error=L.T("moveReadPosition");return false;}
@@ -224,6 +232,8 @@ class Preferences {
     public int TopInset=96;
     public List<string> GroupOrder=new List<string>();
     public List<string> Collapsed=new List<string>();
+    public bool? CustomDefaultOpen;
+    public List<string> CustomExceptions=new List<string>();
     public Dictionary<string,string> GroupAliases=new Dictionary<string,string>();
     public Dictionary<string,string> WindowAliases=new Dictionary<string,string>();
     public Dictionary<string,List<string>> WindowOrder=new Dictionary<string,List<string>>();
@@ -240,7 +250,7 @@ class ShelfModel {
     public void Fold(string g){if(Pref.Collapsed.Contains(g))Pref.Collapsed.Remove(g);else Pref.Collapsed.Add(g);}
     public static void Move(List<string> order,string from,string to,bool after){if(from==to)return;order.Remove(from);int at=order.IndexOf(to);order.Insert(at<0?order.Count:at+(after?1:0),from);}
     public void MoveGroup(string from,string to,bool after){var list=new List<string>(Pref.GroupOrder);foreach(var g in Groups())if(!list.Contains(g))list.Add(g);Move(list,from,to,after);Pref.GroupOrder=list;}
-    public void MoveWindow(string g,string from,string to,bool after){var list=Children(g).Select(w=>w.Id).ToList();Move(list,from,to,after);Pref.WindowOrder[g]=list;}
+    public void MoveWindow(string g,string from,string to,bool after){List<string> order;var list=Pref.WindowOrder.TryGetValue(g,out order)?new List<string>(order):new List<string>();foreach(var w in Children(g))if(!list.Contains(w.Id))list.Add(w.Id);Move(list,from,to,after);Pref.WindowOrder[g]=list;}
 }
 class ProcInfo {public string Path,Key,App,Started;}
 class WindowCatalog : IDisposable {
@@ -296,7 +306,7 @@ class WindowCatalog : IDisposable {
                     }
                 }
                 if(DateTime.UtcNow>=w.IconRefreshAt)RefreshIcon(w,DateTime.UtcNow,false);
-                w.Title=title;w.Secondary=Native.OnSecondaryMonitor(h);string alias;w.Alias=pref.WindowAliases.TryGetValue(id,out alias)?alias:null;found.Add(w);
+                w.Title=title;w.Display=Screen.FromHandle(h).DeviceName;w.Secondary=Native.OnSecondaryMonitor(h);string alias;w.Alias=pref.WindowAliases.TryGetValue(id,out alias)?alias:null;found.Add(w);
             }catch{}return true;
         },IntPtr.Zero);
         var ids=new HashSet<string>(found.Select(w=>w.Id));
@@ -306,9 +316,9 @@ class WindowCatalog : IDisposable {
     }
     public void Dispose(){foreach(var w in cache.Values)w.Icon.Dispose();cache.Clear();}
 }
-class ShelfRow {public string Group;public WindowItem Window;public bool Header,Child;public Rectangle Bounds;}
+class ShelfRow {public string Group;public WindowItem Window;public bool Header,Child,Inline;public Rectangle Bounds;}
 partial class ShelfForm : Form {
-    string detailGroup;
+    string detailGroup,peekFolded,justFolded;
     int detailScroll;
     public ShelfModel Model;
     AppSettings settings;
@@ -320,7 +330,7 @@ partial class ShelfForm : Form {
     string pressedWindowId,firstClickId;
     bool doubleClickOnWindow;
     Native.WinEventHandler shellEventHandler;
-    IntPtr foregroundHook,reorderHook,taskbarHandle;
+    IntPtr foregroundHook,reorderHook,taskbarHandle,showHook;
     ToolTip tip=new ToolTip(); NotifyIcon trayIcon;
     ShelfSettingsForm settingsForm;
     Icon shelfIcon,notificationIcon;
@@ -330,12 +340,13 @@ partial class ShelfForm : Form {
     public ShelfForm(string dataPath,bool test){
         testMode=test;statePath=Path.Combine(dataPath,"preferences.json");diagnosticPath=Path.Combine(dataPath,"status.json");
         Directory.CreateDirectory(dataPath);settings=AppSettings.Load(dataPath,!test);L.Select(settings.Language,dataPath);catalog.IconSize=settings.IconSize;Model=new ShelfModel(LoadPreferences());
+        if(Model.Pref.CustomExceptions==null)Model.Pref.CustomExceptions=new List<string>();
         if(Model.Pref.LayoutVersion<3){Model.Pref.CompactWidth=0;Model.Pref.ExpandedWidth=280;Model.Pref.Pinned=false;Model.Pref.LayoutVersion=3;}
         if(Model.Pref.LayoutVersion<4){Model.Pref.TopInset=0;Model.Pref.LayoutVersion=4;}
         Text="Window Shelf · 窗口侧栏";FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=Program.UiVerification;TopMost=true;AutoScaleMode=AutoScaleMode.None;RefreshTheme(DateTime.Now);
         SetStyle(ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer|ControlStyles.UserPaint|ControlStyles.ResizeRedraw,true);
         SetStyle(ControlStyles.StandardDoubleClick,true);
-        SetFonts(1);MinimumSize=new Size(70,90);KeyPreview=true;
+        SetFonts(1);MinimumSize=new Size(1,1);KeyPreview=true;
         tip.InitialDelay=500;tip.ReshowDelay=150;tip.AutoPopDelay=12000;
         MouseWheel+=delegate(object s,MouseEventArgs e){ScrollAt(e.Location,-e.Delta/120*rowHeight*3);};
         KeyDown+=delegate(object s,KeyEventArgs e){if(e.KeyCode==Keys.Escape){dragging=false;Capture=false;Invalidate();}if(e.KeyCode==Keys.F2&&hover>=0&&hover<rows.Count)Rename(rows[hover]);};
@@ -344,13 +355,14 @@ partial class ShelfForm : Form {
             Icon=shelfIcon;
             notificationIcon=new Icon(shelfIcon,SystemInformation.SmallIconSize);
             trayIcon=new NotifyIcon{Icon=notificationIcon,Text=L.TrayText(),Visible=true};
-            trayIcon.MouseClick+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left){paused=!paused;UpdatePlacement();}else if(e.Button==MouseButtons.Right)ShowMainMenu(Cursor.Position);};
+            trayIcon.MouseClick+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left){TogglePause();}else if(e.Button==MouseButtons.Right)ShowMainMenu(Cursor.Position);};
             timer.Interval=300;timer.Tick+=delegate{Tick();};
             Shown+=delegate {
                 hotkey=Native.RegisterHotKey(Handle,1,0x4000|2|4,(uint)Keys.F12);
                 shellEventHandler=OnShellOrderChanged;
                 foregroundHook=WatchShellEvent(Native.ForegroundChanged);
                 reorderHook=WatchShellEvent(Native.ObjectsReordered);
+                showHook=WatchShellEvent(0x8002);
                 RefreshWindows();UpdatePlacement();timer.Start();
             };
         }
@@ -358,7 +370,7 @@ partial class ShelfForm : Form {
     protected override bool ShowWithoutActivation {get{return true;}}
     protected override CreateParams CreateParams {get{var c=base.CreateParams;if(!Program.UiVerification)c.ExStyle|=0x80;return c;}}
     Preferences LoadPreferences(){try{if(File.Exists(statePath)){var p=new JavaScriptSerializer().Deserialize<Preferences>(File.ReadAllText(statePath));if(p!=null)return p;}}catch{}return new Preferences();}
-    void Save(){if(testMode)return;try{string t=statePath+".new";File.WriteAllText(t,new JavaScriptSerializer().Serialize(Model.Pref),new UTF8Encoding(false));if(File.Exists(statePath))File.Replace(t,statePath,null);else File.Move(t,statePath);}catch{tip.Show(L.T("preferencesError"),this,8,headerHeight,2500);}}
+    void Save(){if(testMode)return;if(root!=null){root.Save();return;}try{string t=statePath+".new";File.WriteAllText(t,new JavaScriptSerializer().Serialize(Model.Pref),new UTF8Encoding(false));if(File.Exists(statePath))File.Replace(t,statePath,null);else File.Move(t,statePath);}catch{tip.Show(L.T("preferencesError"),this,8,headerHeight,2500);}}
     void SetFonts(float s){scale=s;rowHeight=(int)Math.Round(settings.RowHeight*s);headerHeight=(int)Math.Round(settings.HeaderHeight*s);if(regular!=null){regular.Dispose();bold.Dispose();small.Dispose();}regular=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Regular,GraphicsUnit.Pixel);bold=new Font(settings.FontFamily,settings.FontSize*s,FontStyle.Bold,GraphicsUnit.Pixel);small=new Font("Microsoft YaHei UI",12*s,FontStyle.Regular,GraphicsUnit.Pixel);Font=regular;}
     int S(int v){return (int)Math.Round(v*scale);}
     static Color C(string hex,string fallback){return ShelfPalette.Parse(hex,fallback);}
@@ -373,10 +385,45 @@ partial class ShelfForm : Form {
         }
         Invalidate();
     }
-    void ReloadSettings(){if(editor!=null)FinishRename(true);string folder=Path.GetDirectoryName(statePath);settings=AppSettings.Load(folder,true);L.Select(settings.Language,folder);if(trayIcon!=null)trayIcon.Text=L.TrayText();tip.SetToolTip(this,null);hover=-1;catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};RefreshTheme(DateTime.Now);SetFonts(scale);RefreshWindows();UpdatePlacement();Invalidate();}
-    void Tick(){if(IsDisposed)return;try{tick++;RefreshTheme(DateTime.Now);if((DateTime.UtcNow-lastScan).TotalMilliseconds>=settings.RefreshIntervalMs&&!dragging&&editor==null){lastScan=DateTime.UtcNow;RefreshWindows();}UpdatePlacement();if(tick%6==0)WriteStatus();}catch(Exception e){WriteError(e);}}
+    void ReloadSettings(){
+        if(root!=null){root.ReloadSettings();return;}
+        string folder=Path.GetDirectoryName(statePath);
+        var next=AppSettings.Load(folder,true);
+        if(settings.TrayContent!=next.TrayContent) {
+            var serializer=new JavaScriptSerializer();
+            var previous=serializer.Serialize(settings);
+            int content=next.TrayContent;
+            next.TrayContent=settings.TrayContent;
+            bool onlyContent=previous==serializer.Serialize(next);
+            next.TrayContent=content;
+            if(onlyContent){
+                settings.TrayContent=content;
+                foreach(var view in mirrors.Values.Concat(new[]{this}))
+                    if(view.Visible&&!view.paused&&!view.temporarilyHidden)view.UpdateSpace();
+                return;
+            }
+        }
+        ClearStrip();hoverExpanded=false;enteredAt=DateTime.MinValue;
+        if(editor!=null)FinishRename(true);
+        bool modeChanged=settings.GroupMode!=next.GroupMode;
+        if(modeChanged)ApplyGroupMode(next.GroupMode,null);
+        bool icons=settings.IconSize!=next.IconSize;
+        bool metrics=icons||settings.FontSize!=next.FontSize||settings.FontFamily!=next.FontFamily||
+            settings.RowHeight!=next.RowHeight||settings.HeaderHeight!=next.HeaderHeight;
+        settings=next;
+        if(modeChanged)Save();
+        L.Select(settings.Language,folder);
+        if(trayIcon!=null)trayIcon.Text=L.TrayText();
+        tip.SetToolTip(this,null);hover=-1;
+        if(icons){catalog.Dispose();catalog=new WindowCatalog{IconSize=settings.IconSize};}
+        RefreshTheme(DateTime.Now);
+        if(metrics)SetFonts(scale);
+        if(icons)RefreshWindows();else RefreshViews();
+        UpdatePlacement();Invalidate();
+    }
+    void Tick(){if(IsDisposed)return;try{if(!paused&&HoldForCapture())return;tick++;RefreshTheme(DateTime.Now);if((DateTime.UtcNow-lastScan).TotalMilliseconds>=settings.RefreshIntervalMs&&!dragging&&editor==null&&mirrors.Values.All(v=>!v.dragging&&v.editor==null)){lastScan=DateTime.UtcNow;RefreshWindows();}UpdatePlacement();if(tick%6==0)WriteStatus();}catch(Exception e){WriteError(e);}}
     void WriteError(Exception e){try{File.WriteAllText(Path.Combine(Path.GetDirectoryName(statePath),"last-error.txt"),e.GetType().Name+": "+e.Message);}catch{}}
-    public void RefreshWindows(){Model.Windows=catalog.Scan(Model.Pref);bool changed=false;
+    public void RefreshWindows(){if(root!=null){root.RefreshWindows();return;}Model.Windows=allWindows=catalog.Scan(Model.Pref);bool changed=false;
         foreach(var g in Model.Windows.Select(w=>w.Group).Distinct()){
             if(!Model.Pref.GroupOrder.Contains(g)){Model.Pref.GroupOrder.Add(g);changed=true;}
             List<string> order;if(!Model.Pref.WindowOrder.TryGetValue(g,out order)){order=new List<string>();Model.Pref.WindowOrder[g]=order;}
@@ -385,25 +432,47 @@ partial class ShelfForm : Form {
         var ids=new HashSet<string>(Model.Windows.Select(w=>w.Id));
         foreach(var order in Model.Pref.WindowOrder.Values)if(order.RemoveAll(id=>!ids.Contains(id))>0)changed=true;
         foreach(var id in Model.Pref.WindowAliases.Keys.Where(id=>!ids.Contains(id)).ToArray()){Model.Pref.WindowAliases.Remove(id);changed=true;}
-        if(changed)Save();BuildRows();Invalidate();}
-    bool GetGeometry(){
-        var h=taskbarHandle=Native.FindWindow("Shell_TrayWnd",null);Native.RECT r,tr;
-        if(h==IntPtr.Zero||!Native.IsWindowVisible(h)||!Native.GetWindowRect(h,out r))return false;
-        var th=Native.FindWindowEx(h,IntPtr.Zero,"TrayNotifyWnd",null);if(th==IntPtr.Zero||!Native.GetWindowRect(th,out tr))return false;
-        taskRect=r.Rect;trayRect=tr.Rect;var screen=Screen.FromHandle(h).Bounds;
-        if(taskRect.Width>=taskRect.Height||Math.Abs(taskRect.Left-screen.Left)>4||trayRect.Top<=taskRect.Top||trayRect.Height<30)return false;
-        float dpi=Native.GetDpiForWindow(h)/96f;if(dpi>0&&Math.Abs(dpi-scale)>.02)SetFonts(dpi);
-        return true;
-    }
+        if(changed)Save();if(testMode){BuildRows();Invalidate();}else RefreshViews();}
     IntPtr WatchShellEvent(uint kind){
         // Out-of-context events arrive on the form thread. Skip our own reordering.
         const uint skipOwnProcess=2;
         return Native.SetWinEventHook(kind,kind,IntPtr.Zero,shellEventHandler,0,0,skipOwnProcess);
     }
+    DateTime captureUntil;
+    internal static bool CaptureOverlay(string name,string cls,Rectangle bounds,Rectangle screen) {
+        return String.Equals(name,"Snipaste",StringComparison.OrdinalIgnoreCase) &&
+            cls.StartsWith("Qt",StringComparison.Ordinal) && bounds.Contains(screen);
+    }
+    bool HoldForCapture(){
+        var h=Native.GetForegroundWindow();
+        if(h!=IntPtr.Zero){
+            string cls=Native.Class(h);
+            Native.RECT r;
+            if(cls.StartsWith("Qt",StringComparison.Ordinal)&&Native.GetWindowRect(h,out r)){
+                var screen=Screen.FromHandle(h).Bounds;
+                if(r.Rect.Contains(screen)){
+                    int pid=Native.Pid(h);
+                    string name=Path.GetFileNameWithoutExtension(Native.PathOf(pid));
+                    if(String.IsNullOrEmpty(name))try{using(var proc=Process.GetProcessById(pid))name=proc.ProcessName;}catch{}
+                    if(CaptureOverlay(name,cls,r.Rect,screen)){
+                        captureUntil=DateTime.UtcNow.AddMilliseconds(700);
+                        return true;
+                    }
+                }
+            }
+        }
+        // After the capture exits, Explorer can still be hidden for a few frames.
+        if(DateTime.UtcNow<captureUntil && cover && !Native.IsWindowVisible(taskbarHandle))return true;
+        captureUntil=DateTime.MinValue;
+        return false;
+    }
     void OnShellOrderChanged(IntPtr hook,uint kind,IntPtr window,int objectId,int childId,uint thread,uint time){
-        if(paused||temporarilyHidden||!IsHandleCreated||!Visible||Disposing)return;
+        if(paused||!IsHandleCreated||Disposing)return;
+        if(kind==0x8002&&window!=taskbarHandle&&!mirrors.Values.Any(v=>v.taskbarHandle==window))return;
         if(kind==Native.ObjectsReordered&&window!=taskbarHandle&&window!=Native.GetDesktopWindow())return;
-        Native.KeepAboveTaskbar(Handle,taskbarHandle);
+        if(HoldForCapture())return;
+        if(Visible&&!temporarilyHidden)Native.KeepAboveTaskbar(Handle,taskbarHandle);
+        foreach(var view in mirrors.Values)if(view.Visible)Native.KeepAboveTaskbar(view.Handle,view.taskbarHandle);
     }
     bool FullScreenOrShellMenu(){
         IntPtr h=Native.GetForegroundWindow();if(h==IntPtr.Zero||Native.Pid(h)==Process.GetCurrentProcess().Id)return false;
@@ -414,55 +483,92 @@ partial class ShelfForm : Form {
         return rr.Left<=b.Left&&rr.Top<=b.Top&&rr.Right>=b.Right&&rr.Bottom>=b.Bottom;
     }
     public void UpdatePlacement(){if(testMode)return;
-        bool valid=GetGeometry();temporarilyHidden=!valid||FullScreenOrShellMenu();
-        if(paused||temporarilyHidden){if(Visible)Hide();return;}
-        int top=taskRect.Top+S(settings.TopInset),bottom=trayRect.Top-S(3);
-        if(bottom-top<headerHeight+rowHeight){if(Visible)Hide();return;}
-        bool inside=Bounds.Contains(Cursor.Position)||editor!=null||openMenus>0||dragging;
+        if(root==null&&!paused&&HoldForCapture())return;
+        if(root==null)UpdateMirrors();
+        bool valid=!paused&&GetGeometry();
+        if(!valid)reservation.Dispose();
+        temporarilyHidden=!valid||FullScreenOrShellMenu();
+        if(paused||temporarilyHidden){HideSpace();ClearStrip();if(Visible)Hide();return;}
+        int top=taskRect.Top+S(settings.TopInset),bottom=trayRect.Top-(cover?S(3):0);
+        if(bottom-top<headerHeight+rowHeight){HideSpace();ClearStrip();reservation.Dispose();if(Visible)Hide();return;}
+        bool inside=(Bounds.Contains(Cursor.Position)&&(Region==null||Region.IsVisible(PointToClient(Cursor.Position))))||editor!=null||openMenus>0||dragging;
         DateTime now=DateTime.UtcNow;
-        if(inside){leftAt=DateTime.MinValue;if(enteredAt==DateTime.MinValue)enteredAt=now;if((now-enteredAt).TotalMilliseconds>=settings.HoverExpandDelayMs)hoverExpanded=true;}
-        else{enteredAt=DateTime.MinValue;if(leftAt==DateTime.MinValue)leftAt=now;if((now-leftAt).TotalMilliseconds>=settings.HoverCollapseDelayMs)hoverExpanded=false;}
-        int width=Model.Pref.Pinned||hoverExpanded?Math.Max(taskRect.Width,S(settings.ExpandedWidth)):taskRect.Width;
-        var rect=new Rectangle(taskRect.Left,top,width,bottom-top);
+        if(inside){
+            leftAt=DateTime.MinValue;
+            if(enteredAt==DateTime.MinValue)enteredAt=now;
+            if(KeepCompact(PointToClient(Cursor.Position)))enteredAt=now;
+            else if(!settings.Reading&&!Model.Pref.Pinned&&(now-enteredAt).TotalMilliseconds>=settings.HoverExpandDelayMs)hoverExpanded=true;
+        }
+        else{ClearStrip();enteredAt=DateTime.MinValue;if(leftAt==DateTime.MinValue)leftAt=now;if((now-leftAt).TotalMilliseconds>=settings.HoverCollapseDelayMs)hoverExpanded=false;}
+        if(!Reading)ClearStrip();
+        int width=Model.Pref.Pinned||hoverExpanded?Math.Max(taskRect.Width,S(settings.ExpandedWidth)):taskRect.Width+strip.Width;
+        var rect=new Rectangle(settings.RightSide?anchor-width:anchor,top,width,bottom-top);
         if(Bounds!=rect){Bounds=rect;BuildRows();PlaceEditor();}
         if(!Visible)Show();
+        UpdateSpace();
         Native.KeepAboveTaskbar(Handle,taskbarHandle);
         IntPtr foreground=Native.GetForegroundWindow();IntPtr a=Native.GetAncestor(foreground,3);if(Native.Pid(foreground)!=Process.GetCurrentProcess().Id&&active!=a){active=a;Invalidate();}
     }
+    Rectangle previewBounds;
+    int previewOverflow;
     public void BuildRows(){
+        previewBounds=Rectangle.Empty;
+        previewOverflow=0;
         rows.Clear();
+        OpenRows=0;
         foreach(string g in Model.Groups()){
-            var children=Model.Children(g);if(children.Count>1){rows.Add(new ShelfRow{Group=g,Header=true});if(Model.Pref.Collapsed.Contains(g))continue;}
-            foreach(var w in children)rows.Add(new ShelfRow{Group=g,Window=w,Child=children.Count>1});
+            var children=Model.Children(g);
+            bool grouped=children.Count>1,inline=grouped&&InlineGroup(g);
+            if(grouped){
+                rows.Add(new ShelfRow{Group=g,Header=true,Inline=inline});
+                OpenRows++;
+                if(!inline && (Model.Pref.Pinned?g!=detailGroup:
+                    Model.Pref.Collapsed.Contains(g)&&!(g==detailGroup&&g==peekFolded)))continue;
+            }
+            foreach(var w in children)rows.Add(new ShelfRow{Group=g,Window=w,Child=grouped,Inline=inline});
+            if(!grouped||inline)OpenRows+=children.Count;
         }
-        scroll=Math.Min(scroll,MaxScroll());int contentHeight=Model.Groups().Count*rowHeight;
+        scroll=Math.Min(scroll,MaxScroll());int contentHeight=OpenRows*rowHeight;
         int y=headerHeight+(settings.CenterList?Math.Max(0,(ClientSize.Height-headerHeight-contentHeight)/2):0)-scroll;
         int childY=0;
         foreach(var row in rows){
             if(!DetailRow(row)){
                 row.Bounds=new Rectangle(0,y,ClientSize.Width,rowHeight);
-                if(row.Header){
+                if(row.Header&&row.Group==detailGroup&&!row.Inline){
                     int panelHeight=Model.Children(row.Group).Count*rowHeight;
-                    int offset=row.Group==detailGroup?Math.Min(detailScroll,Math.Max(0,panelHeight-(Height-headerHeight))):0;
-                    childY=Math.Max(headerHeight,Math.Min(y,Height-panelHeight))-offset;
+                    int top=Math.Max(headerHeight,Math.Min(y,Height-panelHeight));
+                    // Prefer a full panel below or above the header. Scroll a long
+                    // preview on the larger side without hiding the header.
+                    int bottom=Height;
+                    if(Model.Pref.Pinned){
+                        int below=Height-y-rowHeight,above=y-headerHeight;
+                        if(below>=panelHeight||below>=above)top=Math.Max(headerHeight,y+rowHeight);
+                        else {bottom=Math.Min(Height,y);top=Math.Max(headerHeight,bottom-panelHeight);}
+                    }
+                    previewBounds=Rectangle.FromLTRB(TextLeft,top,TextRight,bottom);
+                    previewOverflow=Math.Max(0,panelHeight-previewBounds.Height);
+                    detailScroll=Math.Min(detailScroll,previewOverflow);
+                    childY=top-detailScroll;
                 }
                 y+=rowHeight;
             }else{
-                row.Bounds=new Rectangle(IconRailWidth(),childY,Math.Max(0,Width-IconRailWidth()),rowHeight);
+                row.Bounds=new Rectangle(TextLeft,childY,Math.Max(0,Width-IconRailWidth()),rowHeight);
                 childY+=rowHeight;
             }
         }
+        UpdateStrip();
     }
-    int MaxScroll(){return Math.Max(0,Model.Groups().Count*rowHeight-(ClientSize.Height-headerHeight));}
+    int MaxScroll(){return Math.Max(0,OpenRows*rowHeight-(ClientSize.Height-headerHeight));}
     void ScrollAt(Point point,int delta){
         int hit=Hit(point);
         if(hit>=0&&DetailRow(rows[hit])){
-            int max=Math.Max(0,Model.Children(detailGroup).Count*rowHeight-(Height-headerHeight));
-            detailScroll=Math.Max(0,Math.Min(max,detailScroll+delta));
-        }else scroll=Math.Max(0,Math.Min(MaxScroll(),scroll+delta));
-        BuildRows();Invalidate();
+            detailScroll=Math.Max(0,Math.Min(previewOverflow,detailScroll+delta));
+        }else {
+            if(Model.Pref.Pinned)detailGroup=peekFolded=null;
+            scroll=Math.Max(0,Math.Min(MaxScroll(),scroll+delta));
+        }
+        BuildRows();if(Reading)ReadAt(Hit(point));Invalidate();
     }
-    Rectangle CloseRect(ShelfRow r){return ClientSize.Width<S(150)||r.Header?Rectangle.Empty:new Rectangle(ClientSize.Width-S(settings.CloseButtonWidth+2),r.Bounds.Top,S(settings.CloseButtonWidth),rowHeight);}
     int IconRailWidth(){return taskRect.Width>0?taskRect.Width:S(92);}
     enum HeaderButton { Start, Search, Pin, Menu }
     Rectangle HeaderSlot(HeaderButton button){
@@ -472,7 +578,7 @@ partial class ShelfForm : Form {
         if(button>HeaderButton.Start&&!settings.ShowStartButton)index--;
         if(button>HeaderButton.Search&&!settings.ShowSearchButton)index--;
         int rail=Math.Min(Width,IconRailWidth()),slot=Math.Min(S(30),rail/count);
-        return new Rectangle(rail-(count-index)*slot,0,slot,headerHeight);
+        return new Rectangle(RailX+rail-(count-index)*slot,0,slot,headerHeight);
     }
     void DrawHeader(Graphics g){
         using(var brush=new SolidBrush(C(palette.Header,"#E9ECF0")))g.FillRectangle(brush,0,0,Width,headerHeight);
@@ -491,47 +597,45 @@ partial class ShelfForm : Form {
         var align=TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine;
         TextRenderer.DrawText(g,Model.Pref.Pinned?"•":"↔",bold,HeaderSlot(HeaderButton.Pin),color,align);
         TextRenderer.DrawText(g,"⋯",bold,HeaderSlot(HeaderButton.Menu),color,align);
-        int label=IconRailWidth()+S(10);
-        if(Width>label)TextAt(g,L.F("windowCount",Model.Windows.Count),bold,new Rectangle(label,0,Width-label,headerHeight),color);
+        int label=TextLeft+S(10);
+        if(!Narrow&&TextRight>label)TextAt(g,L.F("windowCount",Model.Windows.Count),bold,new Rectangle(label,0,TextRight-label,headerHeight),color);
     }
-    bool DetailRow(ShelfRow r){return r.Child;}
-    bool RowVisible(ShelfRow r){return !DetailRow(r)||(ClientSize.Width>=S(150)&&r.Group==detailGroup);}
-    Rectangle IconRect(ShelfRow r){int x=DetailRow(r)?IconRailWidth()+S(settings.ChildIndent):(IconRailWidth()-S(settings.IconSize))/2;return new Rectangle(x,r.Bounds.Top+(rowHeight-S(settings.IconSize))/2,S(settings.IconSize),S(settings.IconSize));}
+    bool DetailRow(ShelfRow r){return r.Child&&!r.Inline;}
+    bool RowVisible(ShelfRow r){return !DetailRow(r)||(!Narrow&&r.Group==detailGroup&&r.Bounds.IntersectsWith(previewBounds));}
     bool SecondaryRow(ShelfRow r){return r.Header?Model.Children(r.Group).Any(w=>w.Secondary):r.Window.Secondary;}
-    int LabelX(ShelfRow r){return DetailRow(r)?IconRect(r).Right+S(5):IconRailWidth()+S(r.Header?12:8);}
     void DrawAppIcon(Graphics g,Bitmap icon,int x,int y){if(icon==null)return;int size=S(settings.IconSize);if(icon.Width==size&&icon.Height==size){g.DrawImageUnscaled(icon,x,y);return;}var state=g.Save();g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;g.DrawImage(icon,new Rectangle(x,y,size,size),new Rectangle(0,0,icon.Width,icon.Height),GraphicsUnit.Pixel);g.Restore(state);}
-    int Hit(Point p){if(p.Y<headerHeight)return -1;int parent=-1;
+    int Hit(Point p){if(p.Y<headerHeight || (!strip.IsEmpty && !strip.Contains(p) && (p.X<RailX||p.X>=RailX+IconRailWidth())))return -1;int parent=-1;
         for(int i=0;i<rows.Count;i++)if(RowVisible(rows[i])&&rows[i].Bounds.Contains(p)){
-            if(DetailRow(rows[i]))return i;parent=i;
+            if(DetailRow(rows[i])){if(previewBounds.Contains(p))return i;}
+            else parent=i;
         }
         return parent;
     }
     void TextAt(Graphics g,string text,Font f,Rectangle rect,Color color){if(rect.Width>0)TextRenderer.DrawText(g,text,f,rect,color,TextFormatFlags.EndEllipsis|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding);}
     protected override void OnPaint(PaintEventArgs e){
-        base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;bool narrow=ClientSize.Width<S(150);
-        using(var border=new Pen(C(palette.Border,"#D8DDE4")))g.DrawLine(border,ClientSize.Width-1,0,ClientSize.Width-1,Height);
+        base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;bool narrow=Narrow;
         var clip=g.Save();g.SetClip(new Rectangle(0,headerHeight,Width,Math.Max(0,Height-headerHeight)));
         foreach(int i in Enumerable.Range(0,rows.Count).OrderBy(index=>DetailRow(rows[index]))){
             var r=rows[i];if(!RowVisible(r)||r.Bounds.Bottom<headerHeight||r.Bounds.Top>Height)continue;
-            var rowState=g.Save();if(DetailRow(r)){g.SetClip(r.Bounds,CombineMode.Intersect);using(var fill=new SolidBrush(BackColor))g.FillRectangle(fill,r.Bounds);}
+            var rowState=g.Save();if(DetailRow(r)){g.SetClip(Rectangle.Intersect(r.Bounds,previewBounds),CombineMode.Intersect);using(var fill=new SolidBrush(BackColor))g.FillRectangle(fill,r.Bounds);}
             bool selected=r.Window!=null&&r.Window.Handle==active;
             bool secondary=SecondaryRow(r);
             if(secondary){using(var b=new SolidBrush(selected?C(palette.SecondaryActive,"#C5D6EC"):C(palette.Secondary,"#DCE5F2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));
                 if(r.Header&&Model.Children(r.Group).Any(w=>!w.Secondary)){using(var b=new SolidBrush(C(palette.Background,"#F3F4F6")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,(Width-7)/2,rowHeight-2));}
             }else if(selected||i==hover){using(var b=new SolidBrush(selected?C(palette.Active,"#E2E7ED"):C(palette.Hover,"#E9EDF2")))g.FillRectangle(b,new Rectangle(3,r.Bounds.Y+1,Width-7,rowHeight-2));}
+            if(r.Header)PaintGroupCue(g,r);
+            GroupMark(g,r);
             if(selected){using(var b=new SolidBrush(C(palette.Accent,"#56759A")))g.FillRectangle(b,new Rectangle(r.Bounds.Left+1,r.Bounds.Y+S(7),S(3),rowHeight-S(14)));}
             var fg=C(palette.Text,"#303844");var items=Model.Children(r.Group);var iconBounds=IconRect(r);DrawAppIcon(g,r.Header?items[0].Icon:r.Window.Icon,iconBounds.X,iconBounds.Y);
-            if(r.Header)TextAt(g,items.Count.ToString(),bold,new Rectangle(iconBounds.Right+S(4),r.Bounds.Y,Math.Max(0,IconRailWidth()-iconBounds.Right-S(6)),rowHeight),C(palette.Close,"#66717E"));
-            if(narrow){g.Restore(rowState);continue;}
-            int x=LabelX(r);
-            if(r.Header){
-                TextAt(g,Model.Pref.Collapsed.Contains(r.Group)?"▸":"▾",regular,new Rectangle(IconRailWidth()-S(4),r.Bounds.Y,S(14),rowHeight),fg);
-                string label=Model.GroupLabel(r.Group);
-                TextAt(g,label,bold,new Rectangle(x,r.Bounds.Y,Width-x-S(8),rowHeight),fg);
+            if(r.Header&&settings.ShowGroupCount)Badge(g,r,items.Count);
+            if(narrow) {
+                if(InStrip(r))TextAt(g,ReadingTitle(r),r.Header?bold:regular,ReadingLabel(r),fg);
+                if(!r.Header)PaintClose(g,r,i==hover);
             }else{
-                string display=r.Window.Label;
-                TextAt(g,display,regular,new Rectangle(x,r.Bounds.Y,Width-x-S(settings.CloseButtonWidth+5),rowHeight),fg);
-                var cr=CloseRect(r);int cx=cr.X+cr.Width/2,cy=cr.Y+cr.Height/2;using(var pen=new Pen(i==hover?C(palette.CloseHover,"#A53841"):C(palette.Close,"#66717E"),S(2))){g.DrawLine(pen,cx-S(7),cy-S(7),cx+S(7),cy+S(7));g.DrawLine(pen,cx+S(7),cy-S(7),cx-S(7),cy+S(7));}
+                int x=LabelX(r);
+                if(r.Header)TextAt(g,r.Inline||(!Model.Pref.Pinned&&detailGroup==r.Group)?"▾":"▸",regular,new Rectangle(settings.RightSide?TextRight-S(14):TextLeft,r.Bounds.Y,S(14),rowHeight),fg);
+                TextAt(g,r.Header?Model.GroupLabel(r.Group):r.Window.Label,r.Header?bold:regular,new Rectangle(x,r.Bounds.Y,LabelEnd(r)-x,rowHeight),fg);
+                if(!r.Header)PaintClose(g,r,i==hover);
             }
             g.Restore(rowState);
         }
@@ -539,20 +643,36 @@ partial class ShelfForm : Form {
         g.Restore(clip);
         DrawHeader(g);
         if(rows.Count==0)TextAt(g,L.T("emptyList"),regular,new Rectangle(S(8),headerHeight+S(12),Width-S(16),rowHeight),C(palette.Text,"#303844"));
-        if(MaxScroll()>0){int h=Math.Max(S(24),(Height-headerHeight)*(Height-headerHeight)/(Model.Groups().Count*rowHeight));int y=headerHeight+(Height-headerHeight-h)*scroll/MaxScroll();using(var b=new SolidBrush(C(palette.Close,"#66717E")))g.FillRectangle(b,IconRailWidth()-3,y,2,h);}
+        if(MaxScroll()>0){int h=Math.Max(S(24),(Height-headerHeight)*(Height-headerHeight)/(OpenRows*rowHeight));int y=headerHeight+(Height-headerHeight-h)*scroll/MaxScroll();using(var b=new SolidBrush(C(palette.Close,"#66717E")))g.FillRectangle(b,settings.RightSide?RailX:IconRailWidth()-3,y,2,h);}
     }
     protected override void OnMouseMove(MouseEventArgs e){base.OnMouseMove(e);int h=Hit(e.Location);
+        if(e.Button==MouseButtons.None) {
+            bool inTitle=strip.Contains(e.Location);
+            // Capture distance before a right-hand preview resizes the form.
+            int distance=settings.RightSide?Width-1-e.X:e.X;
+            bool edge=h>=0&&!RailClose(rows[h]).IsEmpty&&distance>=0&&distance<RailClose(rows[h]).Width+S(5);
+            if(edge!=nearScreenEdge){nearScreenEdge=edge;Invalidate();}
+            if(Reading&&!inTitle)ReadAt(h);
+        }
+        if(!Reading && KeepCompact(e.Location))enteredAt=DateTime.UtcNow;
         if(e.Y<headerHeight&&down<0&&!dragging){
+            if(Model.Pref.Pinned&&openMenus==0&&editor==null){
+                justFolded=null;
+                if(detailGroup!=null){detailGroup=peekFolded=null;BuildRows();Invalidate();}
+            }
             string label=HeaderSlot(HeaderButton.Start).Contains(e.Location)?L.T("startTooltip"):HeaderSlot(HeaderButton.Search).Contains(e.Location)?L.T("searchTooltip"):HeaderSlot(HeaderButton.Pin).Contains(e.Location)?L.T("pinTooltip"):HeaderSlot(HeaderButton.Menu).Contains(e.Location)?L.T("menuTooltip"):"";
             if(tip.GetToolTip(this)!=label)tip.SetToolTip(this,label);
             if(hover!=-1){hover=-1;Invalidate();}
             return;
         }
-        if(e.X<IconRailWidth()&&e.Button==MouseButtons.None&&editor==null&&openMenus==0){
-            string next=h>=0&&rows[h].Header?rows[h].Group:null;
-            if(next!=detailGroup){detailGroup=next;detailScroll=0;BuildRows();Invalidate();}
+        if(!Reading&&e.Button==MouseButtons.None&&editor==null&&openMenus==0&&(h<0||!DetailRow(rows[h]))){
+            string next=h>=0&&rows[h].Header&&!rows[h].Inline?rows[h].Group:null;
+            if(next!=justFolded)justFolded=null;
+            if(next!=null&&next==justFolded)next=null;
+            if(next!=detailGroup){detailGroup=next;peekFolded=Model.Pref.Pinned||Model.Pref.Collapsed.Contains(next)?next:null;detailScroll=0;BuildRows();h=Hit(e.Location);Invalidate();}
         }
-        if(h!=hover){hover=h;tip.SetToolTip(this,h<0?L.T("shelfTooltip"):(rows[h].Header?Model.GroupLabel(rows[h].Group)+L.F("groupCount",Model.Children(rows[h].Group).Count,Model.Children(rows[h].Group).Count(w=>w.Secondary)):rows[h].Window.Label+(rows[h].Window.Secondary?L.T("secondarySuffix"):"")+(String.IsNullOrEmpty(rows[h].Window.Alias)?"":L.F("originalTitle",rows[h].Window.Title))+L.T("windowHelp")));Invalidate();}
+        if(Reading&&h>=0){if(hover!=h){hover=h;tip.SetToolTip(this,null);Invalidate();}}
+        else if(h!=hover){hover=h;tip.SetToolTip(this,h<0?L.T("shelfTooltip"):(rows[h].Header?GroupTip(rows[h].Group):rows[h].Window.Label+(rows[h].Window.Secondary?L.T("secondarySuffix"):"")+(String.IsNullOrEmpty(rows[h].Window.Alias)?"":L.F("originalTitle",rows[h].Window.Title))+L.T("windowHelp")));Invalidate();}
         if(down>=0&&e.Button==MouseButtons.Left){
             if(!dragging&&(Math.Abs(e.X-downPoint.X)>S(5)||Math.Abs(e.Y-downPoint.Y)>S(5))){dragging=true;dragged=true;Capture=true;tip.Hide(this);}
             if(dragging){
@@ -562,7 +682,7 @@ partial class ShelfForm : Form {
             }
         }
     }
-    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);if(!dragging){hover=-1;Invalidate();}}
+    protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);nearScreenEdge=false;if(!dragging){if(openMenus==0){ClearStrip();justFolded=null;if(peekFolded!=null){detailGroup=peekFolded=null;BuildRows();}}hover=-1;Invalidate();}}
     WindowItem WindowAt(Point point){
         int index=Hit(point);
         if(index<0||rows[index].Header||CloseRect(rows[index]).Contains(point))return null;
@@ -575,12 +695,13 @@ partial class ShelfForm : Form {
         pressedWindowId=window==null?null:window.Id;
         doubleClickOnWindow=e.Button==MouseButtons.Left&&e.Clicks==2&&pressedWindowId!=null&&pressedWindowId==firstClickId;
         firstClickId=null;
-        down=-1;dragged=false;
+        down=-1;dragged=false;pressedClose=null;
         if(e.Button!=MouseButtons.Left||e.Y<headerHeight)return;
         int h=Hit(e.Location);
         if(h>=0&&(rows[h].Header||!CloseRect(rows[h]).Contains(e.Location))){down=h;downPoint=e.Location;}
+        else if(h>=0&&h==hover){pressedClose=rows[h].Window.Id;pressedAtEdge=AtRailClose(rows[h]);}
     }
-    protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);int h=Hit(e.Location);
+    protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);int h=Hit(e.Location);string closing=pressedClose;pressedClose=null;
         if(dragging){if(down>=0&&down<rows.Count&&drop>=0&&drop<rows.Count){var from=rows[down];var to=rows[drop];if(from.Header||Model.Children(from.Group).Count==1)Model.MoveGroup(from.Group,to.Group,dropAfter);else if(!to.Header&&from.Group==to.Group)Model.MoveWindow(from.Group,from.Window.Id,to.Window.Id,dropAfter);Save();}dragging=false;Capture=false;drop=-1;down=-1;BuildRows();Invalidate();return;}
         down=-1;if(dragged)return;
         if(HeaderSlot(HeaderButton.Start).Contains(e.Location)&&(e.Button==MouseButtons.Left||e.Button==MouseButtons.Right)){
@@ -604,13 +725,15 @@ partial class ShelfForm : Form {
             return;
         }
         if(h<0)return;var row=rows[h];if(row.Header){
-            bool wasOpen=detailGroup==row.Group&&!Model.Pref.Collapsed.Contains(row.Group);
+            if(Model.Pref.Pinned){TogglePinnedGroup(row.Group);return;}
+            bool wasOpen=!Narrow&&detailGroup==row.Group&&peekFolded==null;
+            peekFolded=null;
             detailGroup=row.Group;detailScroll=0;
-            if(ClientSize.Width<S(150)||!wasOpen){Model.Pref.Collapsed.Remove(row.Group);hoverExpanded=true;UpdatePlacement();}
-            else Model.Fold(row.Group);
+            if(!wasOpen){justFolded=null;ClearStrip();Model.Pref.Collapsed.Remove(row.Group);hoverExpanded=true;UpdatePlacement();}
+            else {justFolded=row.Group;detailGroup=null;if(!Model.Pref.Collapsed.Contains(row.Group))Model.Fold(row.Group);}
             Save();BuildRows();Invalidate();
         }else if(CloseRect(row).Contains(e.Location)){
-            if(pressedWindowId==null)CloseWindow(row.Window);
+            if(closing==row.Window.Id&&pressedAtEdge==AtRailClose(row))CloseWindow(row.Window);
         }else if(row.Window.Id==pressedWindowId&&IsCurrentWindow(row.Window)){
             if(doubleClickOnWindow){
                 Native.ShowWindowAsync(row.Window.Handle,6);
@@ -623,7 +746,56 @@ partial class ShelfForm : Form {
     static bool IsCurrentWindow(WindowItem w){return Native.IsWindow(w.Handle)&&Native.Pid(w.Handle)==w.Pid;}
     void OpenShellShortcut(ushort key){if(!testMode&&!Native.SendWindowsShortcut(key))tip.Show(L.T("shellMenuError"),this,8,headerHeight,2000);}
     static bool IsForeground(WindowItem w){return Native.GetAncestor(Native.GetForegroundWindow(),3)==w.Handle;}
-    void ToggleWidth(){Model.Pref.Pinned=!Model.Pref.Pinned;Save();UpdatePlacement();BuildRows();Invalidate();}
+    void TogglePinnedGroup(string group) {
+        bool wasOpen=InlineGroup(group);
+        if(!Host.ChangeGroupMode(GroupDisplay.Custom,group))return;
+        if(wasOpen)justFolded=group;
+    }
+    // A single click starts from the currently visible preset. Menu presets
+    // leave the last custom selection untouched, including apps not running.
+    void ApplyGroupMode(GroupDisplay mode,string toggle) {
+        var pref=Model.Pref;
+        if(mode==GroupDisplay.Custom) {
+            if(!pref.CustomDefaultOpen.HasValue||(toggle!=null&&settings.GroupMode!=GroupDisplay.Custom)){
+                pref.CustomDefaultOpen=settings.AllMembers;
+                pref.CustomExceptions.Clear();
+            }
+            if(toggle!=null&&!pref.CustomExceptions.Remove(toggle))pref.CustomExceptions.Add(toggle);
+        }
+        if(mode!=GroupDisplay.Folded)pref.Pinned=true;
+        else pref.Collapsed=(testMode?Model.Windows:allWindows).Select(w=>w.Group).Distinct().ToList();
+        foreach(var view in mirrors.Values.Concat(new[]{this}))view.ClearGroupHover();
+    }
+    void ClearGroupHover(){
+        detailGroup=peekFolded=justFolded=null;detailScroll=0;hover=-1;tip.SetToolTip(this,null);
+    }
+    bool ChangeGroupMode(GroupDisplay mode,string toggle=null) {
+        string file=Path.Combine(Path.GetDirectoryName(statePath),"settings.json");
+        try {
+            if(mode!=settings.GroupMode){
+                var json=new JavaScriptSerializer();
+                string old=File.Exists(file)?File.ReadAllText(file):null;
+                var data=old==null?new Dictionary<string,object>():json.Deserialize<Dictionary<string,object>>(old);
+                data["AllMembers"]=mode==GroupDisplay.Expanded;
+                data["CustomGroups"]=mode==GroupDisplay.Custom;
+                string current=json.Serialize(data);
+                if(!testMode)LocalFile.Save(file,old,current);
+                if(settingsForm!=null&&!settingsForm.IsDisposed)settingsForm.SyncGroupMode(mode,old,current);
+            }
+            ApplyGroupMode(mode,toggle);
+            settings.GroupMode=mode;
+            ResetViews();
+            return true;
+        } catch(Exception ex){tip.Show(L.T("appearanceError")+ex.Message,this,8,headerHeight,3000);return false;}
+    }
+    void ToggleWidth(){Model.Pref.Pinned=!Model.Pref.Pinned;ResetViews();}
+    void ResetViews(){
+        foreach(var v in Host.mirrors.Values.Concat(new[]{Host})){
+            v.ClearStrip();v.ClearGroupHover();v.hoverExpanded=false;v.enteredAt=DateTime.MinValue;
+            v.BuildRows();v.Invalidate();
+        }
+        Save();Host.UpdatePlacement();
+    }
     internal static bool ShouldMinimize(bool minimized,bool foreground){return !minimized&&foreground;}
     void ActivateWindow(WindowItem w){
         if(!IsCurrentWindow(w))return;
@@ -645,7 +817,7 @@ partial class ShelfForm : Form {
         editor.LostFocus+=delegate{if(!finishingEdit)FinishRename(true);};
         if(!testMode)BeginInvoke(new Action(delegate{if(editor!=null){Activate();editor.Focus();editor.SelectAll();}}));
     }
-    void PlaceEditor(){if(editor==null||editingRow==null)return;var r=rows.FirstOrDefault(item=>item.Group==editingRow.Group&&item.Header==editingRow.Header&&(item.Header||item.Window.Id==editingRow.Window.Id));if(r==null)return;editingRow=r;int x=LabelX(r);editor.SetBounds(x,r.Bounds.Y+S(6),Math.Max(S(30),Width-x-S(r.Header?7:settings.CloseButtonWidth+5)),S(28));}
+    void PlaceEditor(){if(editor==null||editingRow==null)return;var r=rows.FirstOrDefault(item=>item.Group==editingRow.Group&&item.Header==editingRow.Header&&(item.Header||item.Window.Id==editingRow.Window.Id));if(r==null)return;editingRow=r;int x=LabelX(r);editor.SetBounds(x,r.Bounds.Y+S(6),Math.Max(S(30),LabelEnd(r)-x),S(28));}
     void FinishRename(bool save){if(editor==null||finishingEdit)return;finishingEdit=true;var control=editor;var row=editingRow;string text=control.Text;editor=null;editingRow=null;
         if(save){if(row.Header){if(String.IsNullOrWhiteSpace(text))Model.Pref.GroupAliases.Remove(row.Group);else Model.Pref.GroupAliases[row.Group]=text.Trim();}else Model.Alias(row.Window,text);Save();}
         Controls.Remove(control);control.Dispose();finishingEdit=false;Invalidate();
@@ -667,7 +839,13 @@ partial class ShelfForm : Form {
     ContextMenuStrip MakeRowMenu(ShelfRow r){var m=MakeMenu();m.Items.Add(L.T("rename"),null,delegate{Rename(r);});m.Items.Add(r.Header?L.T("restoreAppName"):L.T("restoreTitle"),null,delegate{if(r.Header)Model.Pref.GroupAliases.Remove(r.Group);else Model.Alias(r.Window,null);Save();Invalidate();});
         m.Items.Add(new ToolStripSeparator());
         if(r.Header){
-            m.Items.Add(Model.Pref.Collapsed.Contains(r.Group)?L.T("expand"):L.T("collapse"),null,delegate{Model.Fold(r.Group);Save();BuildRows();Invalidate();});
+            if(Model.Pref.Pinned)m.Items.Add(r.Inline?L.T("collapse"):L.T("expand"),null,delegate{TogglePinnedGroup(r.Group);});
+            else m.Items.Add(detailGroup==r.Group?L.T("collapse"):L.T("expand"),null,delegate{
+                peekFolded=null;
+                if(detailGroup==r.Group){justFolded=r.Group;detailGroup=null;if(!Model.Pref.Collapsed.Contains(r.Group))Model.Fold(r.Group);}
+                else{justFolded=null;detailGroup=r.Group;Model.Pref.Collapsed.Remove(r.Group);hoverExpanded=true;UpdatePlacement();}
+                Save();BuildRows();Invalidate();
+            });
             var targets=Model.Children(r.Group);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(L.F("closeGroup",targets.Count),null,delegate{
@@ -677,42 +855,57 @@ partial class ShelfForm : Form {
                 }
             });
         }
-        else{m.Items.Add(L.T("moveOtherDisplay"),null,delegate{MoveToOtherScreen(r.Window);});m.Items.Add(L.T("activateWindow"),null,delegate{ActivateWindow(r.Window);});m.Items.Add(L.T("minimizeWindow"),null,delegate{if(Native.IsWindow(r.Window.Handle)&&Native.Pid(r.Window.Handle)==r.Window.Pid)Native.ShowWindowAsync(r.Window.Handle,6);});m.Items.Add(L.T("closeWindow"),null,delegate{CloseWindow(r.Window);});}
+        else{AddMove(m,r.Window);m.Items.Add(L.T("activateWindow"),null,delegate{ActivateWindow(r.Window);});m.Items.Add(L.T("minimizeWindow"),null,delegate{if(Native.IsWindow(r.Window.Handle)&&Native.Pid(r.Window.Handle)==r.Window.Pid)Native.ShowWindowAsync(r.Window.Handle,6);});m.Items.Add(L.T("closeWindow"),null,delegate{CloseWindow(r.Window);});}
         return m;
     }
     void ShowMainMenu(Point p){var m=MakeMenu();m.Items.Add(Model.Pref.Pinned?L.T("unpin"):L.T("pin"),null,delegate{ToggleWidth();});
         m.Items.Add(new ToolStripMenuItem(L.T("colorLegend")){Enabled=false});
-        m.Items.Add(L.T("expandAll"),null,delegate{Model.Pref.Collapsed.Clear();Save();BuildRows();Invalidate();});
-        m.Items.Add(L.T("collapseAll"),null,delegate{Model.Pref.Collapsed=Model.Groups();Save();BuildRows();Invalidate();});
-        m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?L.T("resume"):L.T("pause"),null,delegate{paused=!paused;UpdatePlacement();});
+        foreach(var mode in new[]{GroupDisplay.Expanded,GroupDisplay.Folded,GroupDisplay.Custom}) {
+            var selected=mode;
+            string label=mode==GroupDisplay.Expanded?"expandAll":mode==GroupDisplay.Folded?"collapseAll":"customGroups";
+            m.Items.Add(new ToolStripMenuItem(L.T(label),null,delegate{Host.ChangeGroupMode(selected);}){
+                Checked=settings.GroupMode==mode&&(Model.Pref.Pinned||mode==GroupDisplay.Folded)});
+        }
+        m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?L.T("resume"):L.T("pause"),null,delegate{TogglePause();});
         m.Items.Add(L.T("settings"),null,delegate{OpenSettings();});
         var advanced=new ToolStripMenuItem(L.T("settingsFile"));
         advanced.DropDownItems.Add(L.T("openJson"),null,delegate{Process.Start(new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(statePath),"settings.json")){UseShellExecute=true});});
         advanced.DropDownItems.Add(L.T("reloadJson"),null,delegate{ReloadSettings();});m.Items.Add(advanced);
-        m.Items.Add(L.T("exit"),null,delegate{Close();});ShowShelfMenu(m,p);
+        m.Items.Add(L.T("exit"),null,delegate{Host.Close();});ShowShelfMenu(m,p);
     }
     void OpenSettings(){
-        if(settingsForm!=null&&!settingsForm.IsDisposed){settingsForm.Activate();return;}
-        try{settingsForm=new ShelfSettingsForm(Path.GetDirectoryName(statePath),ReloadSettings);settingsForm.Show();settingsForm.Activate();}
-        catch(Exception ex){MessageBox.Show(L.T("openSettingsError")+ex.Message,"Window Shelf",MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        if(root!=null){root.OpenSettings();return;}
+        try {
+            if (settingsForm == null || settingsForm.IsDisposed)
+                settingsForm = new ShelfSettingsForm(Path.GetDirectoryName(statePath), ReloadSettings);
+            if (!settingsForm.Visible) settingsForm.Show();
+            // Hidden startup can suppress the native window even when WinForms reports Visible.
+            if (!Native.IsWindowVisible(settingsForm.Handle))
+                Native.ShowWindow(settingsForm.Handle, Native.SW_SHOWNORMAL);
+            settingsForm.Activate();
+        } catch (Exception ex) {
+            MessageBox.Show(L.T("openSettingsError") + ex.Message, "Window Shelf", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
     protected override void WndProc(ref Message m){
+        if(reservation!=null)reservation.Notice(m);
         // Keep the current app in the foreground until the row decides whether to minimize it.
         if(m.Msg==0x21&&editor==null){m.Result=new IntPtr(3);return;}
-        if(m.Msg==0x312&&m.WParam.ToInt32()==1){paused=!paused;UpdatePlacement();}base.WndProc(ref m);
+        if(m.Msg==0x312&&m.WParam.ToInt32()==1){TogglePause();}base.WndProc(ref m);
     }
     protected override void OnFormClosed(FormClosedEventArgs e){
         if(settingsForm!=null)settingsForm.Close();
-        timer.Stop();
+        timer.Stop();reservation.Dispose();ShutMirrors();
         if(foregroundHook!=IntPtr.Zero)Native.UnhookWinEvent(foregroundHook);
         if(reorderHook!=IntPtr.Zero)Native.UnhookWinEvent(reorderHook);
+        if(showHook!=IntPtr.Zero)Native.UnhookWinEvent(showHook);
         Save();if(hotkey)Native.UnregisterHotKey(Handle,1);if(trayIcon!=null){trayIcon.Visible=false;trayIcon.Dispose();}
         if(notificationIcon!=null)notificationIcon.Dispose();
         if(shelfIcon!=null){Icon=null;shelfIcon.Dispose();}
         catalog.Dispose();base.OnFormClosed(e);
     }
     protected override void Dispose(bool disposing) {
-        if (disposing) tip.Dispose();
+        if (disposing){if(space!=null)space.Dispose();reservation.Dispose();tip.Dispose();}
         base.Dispose(disposing);
     }
     public void WriteStatus(){try{File.WriteAllText(diagnosticPath,new JavaScriptSerializer().Serialize(new {utc=DateTime.UtcNow.ToString("o"),visible=Visible,paused=paused,boundaryValid=!temporarilyHidden,bounds=new {x=Left,y=Top,width=Width,height=Height},tray=new {x=trayRect.X,y=trayRect.Y,width=trayRect.Width,height=trayRect.Height},windowCount=Model.Windows.Count,groupCount=Model.Groups().Count,rowCount=rows.Count,expanded=Model.Pref.Pinned||hoverExpanded,pinned=Model.Pref.Pinned,inlineEditing=editor!=null,compactWidth=Model.Pref.CompactWidth,expandedWidth=settings.ExpandedWidth,hotkey=hotkey,rows=rows.Select(r=>new{header=r.Header,handle=(r.Header?Model.Children(r.Group)[0].Handle:r.Window.Handle).ToInt64(),y=r.Bounds.Y,height=r.Bounds.Height,alias=!r.Header&&!String.IsNullOrEmpty(r.Window.Alias)}).ToArray(),fixtures=Model.Windows.Where(w=>w.Title.StartsWith("WindowShelf 验证窗口")).Select(w=>new{handle=w.Handle.ToInt64(),title=w.Title,label=w.Label}).ToArray()}),new UTF8Encoding(false));}catch{}}
@@ -891,7 +1084,9 @@ static class Program {
         int dataArg=Array.IndexOf(args,"--data-dir");if(dataArg>=0&&dataArg+1<args.Length)data=Path.GetFullPath(args[dataArg+1]);
         if(args.Length>0&&args[0]=="--selftest"){
             string path=args.Length>1?args[1]:Path.Combine(data,"selftest.json");Directory.CreateDirectory(Path.GetDirectoryName(path));var results=new List<string>();
-            try{using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}
+            try{if(!args.Contains("--side-only"))using(var f=new ShelfForm(Path.Combine(Path.GetDirectoryName(path),"test-state"),true)){f.RunUiTests(results);if(args.Contains("--native-test"))f.RunNativeToggleTest(results);if(args.Contains("--monitor-test"))f.RunMonitorTests(results);if(args.Contains("--gesture-test"))f.RunGestureTests(results,args.Contains("--native-test"));using(var bmp=new Bitmap(f.Width,f.Height)){f.DrawToBitmap(bmp,new Rectangle(0,0,f.Width,f.Height));bmp.Save(Path.ChangeExtension(path,"png"));}}
+                if(args.Contains("--side-test"))SideTests.Run(Path.GetDirectoryName(path),results);
+                if(args.Contains("--display-test"))SideTests.VerifyDisplays(Path.GetDirectoryName(path),results);
                 if (args.Contains("--theme-test")) {
                     ShelfThemeTests.Run(Path.GetDirectoryName(path), results);
                     using (var form = new ShelfForm(Path.Combine(Path.GetDirectoryName(path), "theme-state"), true))

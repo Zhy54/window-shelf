@@ -14,6 +14,30 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace WindowShelf {
+// Batch child layout while WinForms propagates tab visibility to every descendant.
+internal sealed class SettingsPage : TabPage {
+    Size measured;
+    Font measuredFont;
+    public SettingsPage(string text):base(text){}
+    static void Batch(Control parent,List<Control> pending) {
+        parent.SuspendLayout();
+        pending.Add(parent);
+        foreach(Control c in parent.Controls)
+            if(c is Panel || c is GroupBox)Batch(c,pending);
+    }
+    protected override void SetVisibleCore(bool value) {
+        if(value==Visible){base.SetVisibleCore(value);return;}
+        var pending=new List<Control>();
+        Batch(this,pending);
+        try {base.SetVisibleCore(value);}
+        finally {
+            bool resized=value && (measured!=ClientSize || measuredFont!=Font || !IsHandleCreated);
+            for(int i=pending.Count-1;i>=0;i--)pending[i].ResumeLayout(resized);
+            if(value&&IsHandleCreated){measured=ClientSize;measuredFont=Font;}
+        }
+    }
+}
+
 internal sealed partial class ShelfSettingsForm : Form {
     readonly string settingsPath;
     readonly string dataDirectory;
@@ -25,7 +49,15 @@ internal sealed partial class ShelfSettingsForm : Form {
     Label startupStatus;
     string originalJson;
     ShelfStartup startupState;
-    bool updatingStartup, buildingTabs;
+    bool updatingStartup, buildingTabs, readingStartup;
+    DateTime retryStartupAfter;
+    int startupGeneration;
+    readonly List<Control> buildingPanels=new List<Control>();
+    T Prepare<T>(T panel) where T:Control {
+        panel.SuspendLayout();
+        buildingPanels.Add(panel);
+        return panel;
+    }
 
     public ShelfSettingsForm(string dataDirectory, Action reload) {
         this.dataDirectory = dataDirectory;
@@ -36,38 +68,73 @@ internal sealed partial class ShelfSettingsForm : Form {
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Microsoft YaHei UI", 10);
-        ClientSize = new Size(625, 550);
+        ClientSize = new Size(625, 594);
         MinimumSize = new Size(530, 410);
         Controls.Add(tabs);
+        preload.Tick+=PreloadTick;
+        Shown+=delegate{preload.Start();};
+        Disposed+=delegate{preload.Dispose();pendingHandles.Clear();};
         BuildTabs();
-        tabs.SelectedIndexChanged += delegate { if (!buildingTabs && tabs.SelectedIndex == 1 && startupState == null) RefreshStartup(); };
+        tabs.SelectedIndexChanged += async delegate {
+            if (!buildingTabs && tabs.SelectedIndex==1 && startupState==null &&
+                !updatingStartup && !readingStartup && DateTime.UtcNow>=retryStartupAfter)
+                await RefreshStartup();
+        };
         FormClosing += delegate(object sender, FormClosingEventArgs e) { if (updatingStartup) e.Cancel = true; };
     }
 
+    // Realize the larger hidden pages between input events. Keep each slice short,
+    // never select a tab, and leave the task scheduler untouched until requested.
+    readonly System.Windows.Forms.Timer preload=new System.Windows.Forms.Timer {Interval=16};
+    readonly Queue<Control> pendingHandles=new Queue<Control>();
+    void QueueInputs(Control parent){
+        pendingHandles.Enqueue(parent);
+        foreach(Control child in parent.Controls) QueueInputs(child);
+    }
+    void PreloadTick(object sender,EventArgs e){
+        if(!Visible||IsDisposed||Disposing){preload.Stop();return;}
+        var watch=Stopwatch.StartNew();
+        while(pendingHandles.Count>0&&watch.ElapsedMilliseconds<5){
+            var c=pendingHandles.Dequeue();
+            if(!c.IsDisposed&&!c.IsHandleCreated){var handle=c.Handle;}
+        }
+        if(pendingHandles.Count==0)preload.Stop();
+    }
     void BuildTabs() {
+        preload.Stop();
+        pendingHandles.Clear();
         buildingTabs = true;
         tabs.SuspendLayout();
         try {
             Text = L.T("settingsTitle");
             foreach (TabPage page in tabs.TabPages.Cast<TabPage>().ToArray()) page.Dispose();
-            startupState = null;
+            startupGeneration++;
+            startupState=null;
+            readingStartup=false;
+            retryStartupAfter=DateTime.MinValue;
             tabs.TabPages.Add(CreateAppearance());
             tabs.TabPages.Add(CreateStartup());
             tabs.TabPages.Add(CreateThemePage());
+            tabs.TabPages.Add(CreateSideOptions());
             tabs.TabPages.Add(CreateAbout());
         } finally {
+            for(int i=buildingPanels.Count-1;i>=0;i--)buildingPanels[i].ResumeLayout(true);
+            buildingPanels.Clear();
             tabs.ResumeLayout();
             buildingTabs = false;
         }
+        QueueInputs(tabs.TabPages[2]);
+        QueueInputs(tabs.TabPages[3]);
+        if(Visible)preload.Start();
     }
 
-    static FlowLayoutPanel Stack() {
-        return new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMargin = new Size(0, 18),
-            FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14), BackColor = SystemColors.Window };
+    FlowLayoutPanel Stack() {
+        return Prepare(new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, AutoScrollMargin = new Size(0, 18),
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(14), BackColor = SystemColors.Window });
     }
 
-    static TableLayoutPanel Grid() {
-        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0) };
+    TableLayoutPanel Grid() {
+        var table = Prepare(new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0) });
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         return table;
@@ -94,7 +161,7 @@ internal sealed partial class ShelfSettingsForm : Form {
     }
 
     TabPage CreateAppearance() {
-        var page = new TabPage(L.T("appearance"));
+        var page = new SettingsPage(L.T("appearance"));
         var stack = Stack();
         page.Controls.Add(WithApplyFooter(stack, L.T("applyAppearance")));
 
@@ -153,6 +220,7 @@ internal sealed partial class ShelfSettingsForm : Form {
         var apply = new Button { Text = label, AutoSize = true };
         apply.Click += delegate { SaveAppearance(); };
         footer.Controls.Add(apply);
+        footer.Controls.Add(new Label {Name="saveStatus", AutoSize=true, Margin=new Padding(4,8,8,2)});
         layout.Controls.Add(viewport, 0, 0);
         layout.Controls.Add(footer, 0, 1);
         return layout;
@@ -174,8 +242,7 @@ internal sealed partial class ShelfSettingsForm : Form {
         var folder = new Button { Text = L.T("languageFolder"), AutoSize = true };
         folder.Click += delegate {
             try {
-                string path = L.DirectoryFor(dataDirectory);
-                Directory.CreateDirectory(path);
+                string path = L.PrepareDirectory(dataDirectory);
                 Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
             } catch (Exception ex) { Notify(ex.Message, MessageBoxIcon.Warning); }
         };
@@ -191,31 +258,66 @@ internal sealed partial class ShelfSettingsForm : Form {
 
     Action PaletteRows(TableLayoutPanel grid, Func<ShelfPalette> palette, Func<bool> canEdit) {
         Action refresh = delegate {};
-        foreach (string name in new[] { "Background", "Header", "Text", "Border", "Active", "Hover",
-            "Secondary", "SecondaryActive", "Accent", "Close", "CloseHover" })
+        foreach (string name in new[] { "Background", "Header", "Text", "Active", "Hover",
+            "Secondary", "SecondaryActive", "Accent", "Close", "CloseHover", "GroupLine", "GroupBadge", "GroupCue" })
             refresh += ColorRow(grid, L.T("color" + name), name, palette, canEdit);
         return refresh;
     }
 
     Action ColorRow(TableLayoutPanel grid, string label, string fieldName, Func<ShelfPalette> palette, Func<bool> canEdit) {
         FieldInfo field = typeof(ShelfPalette).GetField(fieldName);
-        var button = new Button { Width = 120, Height = 30, UseVisualStyleBackColor = false };
+        var controls = Prepare(new FlowLayoutPanel { AutoSize = true, AutoSizeMode=AutoSizeMode.GrowAndShrink, WrapContents=false, Margin = Padding.Empty });
+        var button = new Button { Width = 42, Height = 30, UseVisualStyleBackColor = false,
+            FlatStyle = FlatStyle.Flat, AccessibleName = label };
+        var input = new TextBox { Width = 92, Anchor = AnchorStyles.Left, AccessibleName = label };
+        controls.Controls.Add(button);
+        controls.Controls.Add(input);
+
+        bool refreshing = false;
         Action refresh = delegate {
+            refreshing = true;
             Color color = ShelfPalette.Parse((string)field.GetValue(palette()), (string)field.GetValue(new ShelfPalette()));
-            button.Text = Hex(color);
             button.Enabled = canEdit();
             button.BackColor = color;
-            button.ForeColor = 299 * color.R + 587 * color.G + 114 * color.B > 141000 ? Color.Black : Color.White;
+            input.ReadOnly = !button.Enabled;
+            input.BackColor = SystemColors.Window;
+            input.ForeColor = SystemColors.WindowText;
+            input.Text = Hex(color);
+            refreshing = false;
         };
         refresh();
+
+        input.Name="hex"+fieldName;
+        input.Disposed+=delegate {invalidColors.Remove(input);};
+        input.TextChanged += delegate {
+            if (refreshing || input.ReadOnly) return;
+            string hex = input.Text.Trim();
+            if (hex.StartsWith("#", StringComparison.Ordinal)) hex = hex.Substring(1);
+            int rgb;
+            if (hex.Length != 6 || !Int32.TryParse(hex, NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture, out rgb)) {
+                invalidColors.Add(input);
+                input.BackColor=Color.MistyRose;
+                input.ForeColor=Color.Maroon;
+                return;
+            }
+            invalidColors.Remove(input);
+            input.BackColor=SystemColors.Window;
+            input.ForeColor=SystemColors.WindowText;
+            Color color = Color.FromArgb(255, Color.FromArgb(rgb));
+            field.SetValue(palette(), Hex(color));
+            button.BackColor = color;
+        };
+        input.Leave += delegate { if(!invalidColors.Contains(input))refresh(); };
         button.Click += delegate {
             using (var picker = new ColorDialog { FullOpen = true, Color = button.BackColor }) {
                 if (picker.ShowDialog(this) != DialogResult.OK) return;
+                invalidColors.Remove(input);
                 field.SetValue(palette(), Hex(picker.Color));
                 refresh();
             }
         };
-        Row(grid, label, button);
+        Row(grid, label, controls);
         return refresh;
     }
 
@@ -225,6 +327,7 @@ internal sealed partial class ShelfSettingsForm : Form {
 
     void SaveAppearance() {
         try {
+            if (!ColorsValid()) return;
             string previous = AppSettings.Load(dataDirectory, false).Language;
             CommitAppearance();
             if (!String.Equals(previous, settings.Language, StringComparison.OrdinalIgnoreCase)) {
@@ -232,13 +335,15 @@ internal sealed partial class ShelfSettingsForm : Form {
                 BuildTabs();
                 tabs.SelectedIndex = selected;
             }
-            Notify(L.T("appearanceSaved"), MessageBoxIcon.Information);
+            var status = tabs.SelectedTab.Controls.Find("saveStatus",true).FirstOrDefault();
+            if(status!=null)status.Text=L.T("appearanceSaved")+"  "+DateTime.Now.ToString("HH:mm:ss");
         } catch (Exception ex) {
             Notify(L.T("appearanceError") + ex.Message, MessageBoxIcon.Error);
         }
     }
 
     void CommitAppearance() {
+        if (invalidColors.Count!=0) throw new InvalidOperationException(L.T("badColor"));
         string temporary = null;
         try {
             if (ReadJson() != originalJson) throw new InvalidOperationException(L.T("settingsConflict"));
@@ -284,27 +389,37 @@ internal sealed partial class ShelfSettingsForm : Form {
         stack.Controls.Add(startupStatus);
         startup.CheckedChanged += delegate { highest.Enabled = startup.Enabled && startup.Checked; };
         applyStartup.Click += async delegate { await ChangeStartup(); };
+        startup.Enabled=highest.Enabled=applyStartup.Enabled=false;
         page.Controls.Add(stack);
         return page;
     }
 
-    void RefreshStartup() {
+    async Task RefreshStartup() {
+        int generation=startupGeneration;
+        readingStartup=true;
+        startup.Enabled=highest.Enabled=applyStartup.Enabled=false;
+        startupStatus.Text=L.T("startupReading");
         try {
-            startupState = ShelfStartup.Read();
-            startup.Enabled = applyStartup.Enabled = true;
-            startup.Checked = startupState.Enabled;
-            highest.Checked = startupState.Highest;
-            highest.Enabled = startup.Checked;
-            startupStatus.Text = startupState.Enabled ? L.T("startupEnabled") : L.T("startupDisabled");
-        } catch (Exception ex) {
-            startupState = null;
-            startup.Enabled = highest.Enabled = applyStartup.Enabled = false;
-            startupStatus.Text = L.T("startupReadError") + ex.Message;
+            var current=await Task.Run(()=>ShelfStartup.Read());
+            if(IsDisposed||Disposing||generation!=startupGeneration)return;
+            startupState=current;
+            startup.Enabled=applyStartup.Enabled=true;
+            startup.Checked=current.Enabled;
+            highest.Checked=current.Highest;
+            highest.Enabled=startup.Checked;
+            startupStatus.Text=L.T(current.Enabled?"startupEnabled":"startupDisabled");
+        } catch(Exception ex) {
+            if(IsDisposed||Disposing||generation!=startupGeneration)return;
+            startupState=null;
+            retryStartupAfter=DateTime.UtcNow.AddSeconds(30);
+            startupStatus.Text=L.T("startupReadError")+ex.Message;
+        } finally {
+            if(generation==startupGeneration)readingStartup=false;
         }
     }
 
     async Task ChangeStartup() {
-        if (startupState == null || updatingStartup) return;
+        if (startupState == null || updatingStartup || readingStartup) return;
         bool enabled = startup.Checked, admin = highest.Checked;
         if (enabled == startupState.Enabled && admin == startupState.Highest) return;
         bool elevate = !ShelfStartup.IsElevated() && (admin || startupState.Highest);
@@ -318,19 +433,21 @@ internal sealed partial class ShelfSettingsForm : Form {
             string args = "--update-startup " + (enabled ? "1" : "0") + " " + (admin ? "1" : "0") + " " + sid;
             int code = await Task.Run(() => RunStartupHelper(args, elevate));
             if (code == 5 && !elevate && !ShelfStartup.IsElevated()) code = await Task.Run(() => RunStartupHelper(args, true));
-            var current = ShelfStartup.Read();
+            var current = await Task.Run(()=>ShelfStartup.Read());
             message = code == 0 && current.Enabled == enabled && current.Highest == admin
                 ? L.T("startupSaved") : L.T("startupSaveError");
         } catch (Win32Exception ex) {
             message = ex.NativeErrorCode == 1223 ? L.T("uacCancelled") : ex.Message;
         } catch (Exception ex) {
             message = ex.Message;
-        } finally {
-            updatingStartup = false;
-            tabs.TabPages[0].Enabled = true;
-            RefreshStartup();
         }
-        startupStatus.Text += "\n" + message;
+        if(IsDisposed||Disposing)return;
+        try {await RefreshStartup();}
+        finally {
+            updatingStartup = false;
+            if(!IsDisposed&&!Disposing)tabs.TabPages[0].Enabled = true;
+        }
+        if(!IsDisposed&&!Disposing)startupStatus.Text += "\n" + message;
     }
 
     static int RunStartupHelper(string args, bool elevate) {
@@ -340,7 +457,7 @@ internal sealed partial class ShelfSettingsForm : Form {
     }
 
     TabPage CreateAbout() {
-        var page = new TabPage(L.T("about"));
+        var page = new SettingsPage(L.T("about"));
         var stack = Stack();
         var version = (AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(ShelfSettingsForm).Assembly,
             typeof(AssemblyInformationalVersionAttribute));
@@ -372,7 +489,7 @@ internal sealed partial class ShelfSettingsForm : Form {
         bool reloaded = false;
         using (var form = new ShelfSettingsForm(directory, () => reloaded = true)) {
             var tabs = (TabControl)form.Controls[0];
-            if (tabs.TabPages.Count != 4 || !form.settings.ShowStartButton || !form.settings.ShowSearchButton)
+            if (tabs.TabPages.Count != 5 || !form.settings.ShowStartButton || !form.settings.ShowSearchButton)
                 throw new InvalidOperationException("Existing settings did not load the new controls and defaults.");
             form.settings.ExpandedWidth = 365;
             form.settings.ShowStartButton = false;

@@ -2,11 +2,11 @@
 
 [Back to README](../README.md)
 
-Edit `settings.json` in the data folder, save, then choose **⋯ → 重新加载设置** (Reload settings). Sizes scale with DPI; milliseconds do not. `preferences.json` is session/layout state and normally should not be edited manually.
+Edit `settings.json` in the [data directory](../README.md#startup-updates-and-local-files). Save and select **⋯ → Settings File → Reload JSON**. Sizes scale with DPI. Times are in milliseconds. See [settings.example.json](../settings.example.json).
 
 | Parameter | Default | Range | Meaning |
 |---|---|---|---|
-| `ExpandedWidth` | `280` | 220–800 | Width while expanded; compact width follows the native taskbar. |
+| `ExpandedWidth` | `280` | 220–800 | Width of the expanded shelf, at least the rail width. |
 | `IconSize` | `32` | 16, 32, 48 | Standard logical icon size; 32 is recommended. Resource quality depends on the app. |
 | `FontSize` | `16` | 10–28 | Text size in logical pixels. |
 | `FontFamily` | `Microsoft YaHei UI` | string | Installed font family; Segoe UI is another option. |
@@ -15,10 +15,24 @@ Edit `settings.json` in the data folder, save, then choose **⋯ → 重新加�
 | `HoverExpandDelayMs` | `180` | 0–3000 | Hover delay before expansion; observed on a 300 ms UI timer. |
 | `HoverCollapseDelayMs` | `450` | 100–5000 | Delay before collapsing after leaving. |
 | `RefreshIntervalMs` | `900` | 300–5000 | Window/title/monitor refresh cadence, rounded by the UI timer. |
-| `TopInset` | `0` | 0–500 | Pixels left uncovered at the top; about 96 keeps the original Start/Search area on the tested layout. |
-| `ChildIndent` | `12` | 0–24 | Inset of child-window icons from the left edge of the detail column. Titles follow the icon. |
-| `CloseButtonWidth` | `40` | 32–64 | Close-button hit area; hidden and inactive in compact mode. |
+| `TopInset` | `0` | 0–500 | Space above the shelf. |
+| `ChildIndent` | `12` | 0–24 | Inset of grouped window icons. |
+| `CloseButtonWidth` | `40` | 32–64 | Close target on a title. Compact edge targets use the available space beside the icon. |
 | `CenterList` | `true` | true / false | Center when content fits; false starts at the top. |
+| `ShowStartButton` | `true` | true / false | Show the Start / Quick Link button. |
+| `ShowSearchButton` | `true` | true / false | Show Windows Search. |
+| `RightSide` | `false` | true / false | Dock right instead of left. |
+| `RailWidth` | `92` | 72–140 | Standalone icon rail. A matching vertical taskbar supplies its own width. |
+| `ReserveSpace` | `false` | true / false | Request work area for the pinned or compact shelf. |
+| `Reading` | `false` | true / false | Hover to show titles while unpinned. |
+| `Neighbours` | `0` | 0, 2, 4, 6 | Adjacent titles in total, split above and below when available. |
+| `AllMembers` | `false` | true / false | Expand all groups while pinned. |
+| `CustomGroups` | `false` | true / false | Use saved groups. Takes precedence over AllMembers. |
+| `ShowGroupCount` | `true` | true / false | Group badges and hover counts. The header total and close-all confirmation label remain. |
+| `GroupIndicator` | `0` | 0–3 | 0 off, 1 tint, 2 edge, 3 both. |
+| `EdgeClose` | `false` | true / false | Edge target on hover, including individual windows on the compact rail. |
+| `TrayContent` | `0` | 0–2 | 0 matching fill, 1 month, 2 local tasks. Requires a pinned, reserved extension beside a vertical tray. |
+| `Displays` | `{}` | object | Map Windows display names to `all`, `local` or `off`. Primary defaults to all, others off. |
 
 ## Colors
 
@@ -37,8 +51,11 @@ Use `#RRGGBB` inside `Colors`. Invalid colors fall back to that field's default.
 | `Accent` | `#56759A` |
 | `Close` | `#66717E` |
 | `CloseHover` | `#A53841` |
+| `GroupLine` | `#507BA4` |
+| `GroupBadge` | `#386799` |
+| `GroupCue` | `#008578` |
 
-`Background` is the main surface, `Header` the top bar, `Active` the foreground row, `Hover` the hovered row, and `Secondary`/`SecondaryActive` the secondary-display rows. `Accent` marks the foreground window. `Close`/`CloseHover` color the close glyph; `Text` and `Border` control text and edges. App icons retain their original colors.
+GroupLine controls the connector and group shading. GroupBadge colors the count, and GroupCue the optional icon tint or stripe. Secondary and SecondaryActive mark windows on other displays. Accent marks the foreground row. Close colors the scroll indicator and CloseHover the visible ×. Border is retained for compatibility.
 
 ## Themes
 
@@ -48,11 +65,11 @@ Use **Settings → Themes** to manage named palettes and assign them to switchin
 
 `DarkStartMinute` and `LightStartMinute` count local minutes after midnight (0–1439). Equal times or an unavailable Windows setting use the manual palette. Deleting a palette sends its assignments back to `original`.
 
-## State and advanced changes
+## Saved state
 
-`preferences.json` stores `Pinned`, `GroupOrder`, `Collapsed`, `GroupAliases`, `WindowAliases`, and `WindowOrder`, managed by the UI. Legacy `ExpandedWidth`, `CompactWidth`, and `TopInset` state fields do not override `settings.json`. A window handle is not a stable document identity after reopening.
+`preferences.json` holds pin state, ordering, aliases and group choices. CustomDefaultOpen is the starting state and CustomExceptions lists application groups that invert it. Choosing another preset preserves that combination until you click a group in the new preset. Use the UI to change these fields. Closing and reopening a document can change its window identity.
 
-Ctrl+Alt+F12, the primary-left overlay policy, the 300 ms layout timer, and window-filter/icon-extraction rules are defined in source and require rebuilding to change.
+`local-tasks.json` is a plain UTF-8 JSON array. An entry looks like `{"Text":"Check the draft","Done":false}`. Back up this file before moving to a different data directory.
 
 ## Interface languages
 

@@ -1,5 +1,22 @@
 # 验证范围
 
+## v1.1.2
+
+Windows 11 x64 双屏环境下，正式构建通过 257 条断言，无跳过项。覆盖从磁盘恢复自定义分组、悬浮预览点击与独立滚动、左右布局、阅读模式、中英文设置、月历导航、本地待办存储及双屏移动。检查数量会随显示器配置变化。
+
+在测试桌面的可写源码目录运行下列命令。它会在已连接的屏幕上打开临时窗口，测试数据保存在 `test-results`。此命令不会注册登录任务。
+
+```powershell
+.\build.ps1
+$argsList = '--selftest test-results\selftest.json --settings-ui-test --theme-test --side-test --monitor-test --gesture-test --display-test'
+$process = Start-Process -FilePath .\bin\WindowShelf.exe -ArgumentList $argsList -Wait -PassThru
+$result = Get-Content -Raw -Encoding UTF8 .\test-results\selftest.json | ConvertFrom-Json
+if ($process.ExitCode -ne 0 -or !$result.passed) { throw $result.error }
+$result.tests
+```
+
+隔离测试不覆盖所有应用的前台激活、混合缩放、登录重启、休眠唤醒或真实系统弹窗层级。Snipaste 兼容逻辑有自动检查，实际截图体验在试用版核对。曾反馈切到月历时短暂变宽，复测未重现。
+
 ## v1.1.0
 
 隔离桌面回归覆盖任务栏反复抬升、双屏移动、鼠标交互、主题选择与编辑、旧配色兼容、中英文设置、跨午夜边界和侧栏绘制。Windows 配色切换及错过休眠期间的时刻使用模拟输入验证。真实 Explorer 层级与窗口前台激活需要在交互桌面验收。
@@ -31,4 +48,9 @@ x64 发行构建通过 62 项布局、层级和双屏检查。16 像素托盘图
 - 整体界面自动化未完成：外部自动化集成未获准访问新建应用。内部输入路径检查与本机实际使用是不同层次的证据。
 - 混合 DPI、管理员窗口、特殊宿主程序、所有系统菜单、自动隐藏、全部全屏模式及超过两块屏幕仍未完整覆盖。
 
-说明中的图片是生成的示意图，不是测试截图或真实桌面截图。安装 Pillow 后可运行 `tools/render_preview.py` 重新绘制。
+README 中的示例使用正式程序绘制虚构窗口。旧版示意图由 `tools/render_preview.py` 生成。
+
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /codepage:65001 /out:bin\RenderExamples.exe tools\RenderExamples.cs
+.\bin\RenderExamples.exe .\bin\WindowShelf.exe .\docs\images
+```

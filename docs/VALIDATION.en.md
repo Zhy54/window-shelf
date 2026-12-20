@@ -1,5 +1,22 @@
 # Validation
 
+## v1.1.2
+
+On a Windows 11 x64 test system with two displays, the release build passed 257 assertions with no skipped checks. This includes restoring custom groups from disk, hit testing a folded preview, independent scrolling, left and right layouts, reading mode, settings in both languages, calendar navigation, task storage and dual-display moves. The count depends on the display setup.
+
+Run the following from a writable source directory on a test desktop. It opens test windows on attached screens and writes fixtures under `test-results`. The command does not register a sign-in task.
+
+```powershell
+.\build.ps1
+$argsList = '--selftest test-results\selftest.json --settings-ui-test --theme-test --side-test --monitor-test --gesture-test --display-test'
+$process = Start-Process -FilePath .\bin\WindowShelf.exe -ArgumentList $argsList -Wait -PassThru
+$result = Get-Content -Raw -Encoding UTF8 .\test-results\selftest.json | ConvertFrom-Json
+if ($process.ExitCode -ne 0 -or !$result.passed) { throw $result.error }
+$result.tests
+```
+
+Isolated runs do not establish compatibility with every foreground application, mixed scaling, startup, sleep, or native flyout. Snipaste handling has automated coverage and was also tried interactively on a prerelease build. A reported brief width change when switching to Calendar could not be reproduced.
+
 ## v1.1.0
 
 The isolated-desktop suite covers repeated taskbar raises, dual-monitor moves, gestures, theme selection and editing, legacy colors, bilingual settings, overnight schedule boundaries and palette painting. Windows mode changes and an elapsed sleep interval are simulated. Live Explorer stacking and foreground activation require validation on the interactive desktop.
@@ -31,4 +48,9 @@ This is a locally tested preview, not a claim of compatibility with every Window
 - Whole-application UI automation was not completed; the external automation integration did not permit access to this newly built app. Internal input-path tests and practical local use are separate evidence.
 - Mixed DPI, elevated windows, unusual host processes, all system menus, auto-hide, all full-screen modes and more than two displays remain incomplete coverage.
 
-The documentation images are generated illustrations, not test screenshots or captures of a real desktop. Run `tools/render_preview.py` with Pillow installed to regenerate them.
+The README examples use the built application with synthetic windows. The older illustrations were drawn by `tools/render_preview.py`.
+
+```powershell
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /platform:x64 /codepage:65001 /out:bin\RenderExamples.exe tools\RenderExamples.cs
+.\bin\RenderExamples.exe .\bin\WindowShelf.exe .\docs\images
+```

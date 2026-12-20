@@ -1,6 +1,7 @@
 bin/
 dist/
 test-results/
+local-tasks.json
 preferences.json
 settings.json
 status.json

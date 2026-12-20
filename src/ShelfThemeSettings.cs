@@ -10,9 +10,24 @@ internal sealed partial class ShelfSettingsForm {
         public override string ToString() { return Caption; }
     }
 
-    static ComboBox ThemeCombo(string name) {
-        return new ComboBox { Name = name, DropDownStyle = ComboBoxStyle.DropDownList,
-            Width = 226, DropDownWidth = 320 };
+    static ComboBox ThemeCombo(string name, bool fitThemeNames = true) {
+        var combo = new ComboBox { Name = name, DropDownStyle = ComboBoxStyle.DropDownList, Width = 226 };
+        if (fitThemeNames) {
+            combo.DropDown += delegate {
+                int width = combo.Width;
+                int padding = 6;
+                if (combo.Items.Count > combo.MaxDropDownItems) padding += SystemInformation.VerticalScrollBarWidth;
+                using (var graphics = combo.CreateGraphics()) {
+                    foreach (object item in combo.Items) {
+                        int textWidth = TextRenderer.MeasureText(graphics, combo.GetItemText(item), combo.Font,
+                            Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+                        width = Math.Max(width, textWidth + padding);
+                    }
+                }
+                combo.DropDownWidth = Math.Min(width, Math.Max(combo.Width, Screen.FromControl(combo).WorkingArea.Width));
+            };
+        }
+        return combo;
     }
 
     static DateTimePicker ThemeTime(string name, int minute, Action<int> change) {
@@ -32,18 +47,22 @@ internal sealed partial class ShelfSettingsForm {
         if (!String.IsNullOrWhiteSpace(theme.Name)) return theme.Name;
         if (theme.Id == ShelfThemes.Day) return L.T("themeDayPreset");
         if (theme.Id == ShelfThemes.Night) return L.T("themeNightPreset");
+        if (theme.Id == ShelfThemes.Paper) return L.T("themePaperPreset");
+        if (theme.Id == ShelfThemes.Graphite) return L.T("themeGraphitePreset");
+        if (theme.Id == ShelfThemes.ContrastLight) return L.T("themeContrastLightPreset");
+        if (theme.Id == ShelfThemes.ContrastDark) return L.T("themeContrastDarkPreset");
         return theme.Id;
     }
 
     TabPage CreateThemePage() {
         var themes = settings.Themes;
-        var page = new TabPage(L.T("themeTab"));
+        var page = new SettingsPage(L.T("themeTab"));
         var stack = Stack();
         page.Controls.Add(WithApplyFooter(stack, L.T("themeApply")));
         var rules = Grid();
         stack.Controls.Add(rules);
 
-        var mode = ThemeCombo("themeMode");
+        var mode = ThemeCombo("themeMode", fitThemeNames: false);
         mode.Items.AddRange(new object[] {
             new ThemeChoice { Id = ShelfThemes.Manual, Caption = L.T("themeManual") },
             new ThemeChoice { Id = ShelfThemes.WindowsApps, Caption = L.T("themeWindowsApps") },
@@ -94,12 +113,14 @@ internal sealed partial class ShelfSettingsForm {
                     pair.Item1.SelectedItem = choices.First(choice => choice.Id == pair.Item2);
                 }
             } finally { refreshing = false; }
+            if(editor.Tag!=null)((Action)editor.Tag)();
         };
         manual.SelectedIndexChanged += delegate { if (!refreshing) themes.ManualId = ((ThemeChoice)manual.SelectedItem).Id; };
         light.SelectedIndexChanged += delegate { if (!refreshing) themes.LightId = ((ThemeChoice)light.SelectedItem).Id; };
         dark.SelectedIndexChanged += delegate { if (!refreshing) themes.DarkId = ((ThemeChoice)dark.SelectedItem).Id; };
 
         Action<string, ShelfPalette> add = (defaultName, source) => {
+            if(!ColorsValid())return;
             string name = PromptThemeName(themes, null, defaultName);
             if (name == null) return;
             var added = themes.Add(name, source);
@@ -110,6 +131,7 @@ internal sealed partial class ShelfSettingsForm {
             add(L.F("themeCopyName", ((ThemeChoice)editor.SelectedItem).Caption), selected == null ? settings.Colors : selected.Colors);
         }));
         var rename = ThemeButton("themeRename", () => {
+            if(!ColorsValid())return;
             string name = PromptThemeName(themes, selected, ThemeName(selected));
             if (name == null) return;
             selected.Name = name;
@@ -118,6 +140,7 @@ internal sealed partial class ShelfSettingsForm {
         var delete = ThemeButton("themeDelete", () => {
             if (MessageBox.Show(this, L.F("themeDeleteConfirm", ThemeName(selected)), Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            if(!ColorsValid())return;
             themes.Remove(selected);
             refreshLists(ShelfThemes.Original);
         });
@@ -129,8 +152,18 @@ internal sealed partial class ShelfSettingsForm {
             rename.Enabled = delete.Enabled = selected != null;
             refreshColors();
         };
-        editor.SelectedIndexChanged += delegate { refreshEditor(); };
-        page.Enter += delegate { refreshEditor(); };
+        editor.SelectedIndexChanged += delegate {
+            if(!refreshing && invalidColors.Any(c=>page.Contains(c))){
+                refreshing=true;
+                editor.SelectedItem=editor.Items.Cast<ThemeChoice>().First(t=>t.Id==(selected==null?ShelfThemes.Original:selected.Id));
+                refreshing=false;
+                ColorsValid();
+                return;
+            }
+            if(!refreshing)refreshEditor();
+        };
+        page.Enter += delegate { if(selected==null&&!invalidColors.Any(c=>page.Contains(c)))refreshEditor(); };
+        editor.Tag=refreshEditor;
         refreshLists(themes.ManualId);
         return page;
     }
