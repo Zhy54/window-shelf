@@ -1,7 +1,9 @@
 using System;
 using System.Drawing;
 using System.IO;
+#if !SETTINGS_UI
 using System.Web.Script.Serialization;
+#endif
 
 namespace WindowShelf {
 public class ShelfPalette {
@@ -10,10 +12,36 @@ public class ShelfPalette {
     public string Accent="#56759A",Close="#66717E",CloseHover="#A53841";
     public string GroupLine="#507BA4",GroupBadge="#386799",GroupCue="#008578";
     internal ShelfPalette Copy() { return (ShelfPalette)MemberwiseClone(); }
+    internal static bool TryInput(string value,out int rgb) {
+        rgb=0;
+        if(value==null)return false;
+        string hex=value.Trim();
+        if(hex.StartsWith("#",StringComparison.Ordinal))hex=hex.Substring(1);
+        return hex.Length==6&&Int32.TryParse(hex,System.Globalization.NumberStyles.AllowHexSpecifier,
+            System.Globalization.CultureInfo.InvariantCulture,out rgb);
+    }
     public static Color Parse(string value,string fallback){try{if(value==null||value.Length!=7||value[0]!='#')throw new FormatException();return Color.FromArgb(255,ColorTranslator.FromHtml(value));}catch{return ColorTranslator.FromHtml(fallback);}}
 }
 internal enum GroupDisplay { Folded, Expanded, Custom }
 public class AppSettings {
+    public bool UseDeckZ=false,SearchCoexist=true;
+    public bool? DeckZHome,DeckZWinX;
+    internal bool DeckEnabled(bool right){return (right?DeckZWinX:DeckZHome)??UseDeckZ;}
+    public bool ContinuousScroll=false;
+    public decimal WheelPages=1m;
+    public int DefaultLayout=0;
+    public int ReadingClosePosition=0,CompactClosePosition=0;
+    internal int DefaultMode(Preferences pref) {
+        return DefaultLayout!=0?DefaultLayout:pref.Pinned?3:Reading?2:1;
+    }
+    public string DeckZPath="";
+    public System.Collections.Generic.Dictionary<string,DisplayOptions> ScreenOptions=new System.Collections.Generic.Dictionary<string,DisplayOptions>();
+    internal DisplayOptions ForScreen(string device) {
+        DisplayOptions result;
+        if(device==null)return new DisplayOptions();
+        if(!ScreenOptions.TryGetValue(device,out result)||result==null)ScreenOptions[device]=result=new DisplayOptions();
+        return result;
+    }
     public int ExpandedWidth=280,IconSize=32,FontSize=16,RowHeight=44,HeaderHeight=34;
     public string FontFamily="Microsoft YaHei UI",Language="system";
     public int HoverExpandDelayMs=180,HoverCollapseDelayMs=450,RefreshIntervalMs=900,TopInset=0;
@@ -34,6 +62,13 @@ public class AppSettings {
     public ShelfPalette Colors=new ShelfPalette();
     public ShelfThemes Themes=new ShelfThemes();
     public void Normalize(){
+        ReadingClosePosition=PageLayout.NormalizeClose(ReadingClosePosition);
+        CompactClosePosition=PageLayout.NormalizeClose(CompactClosePosition);
+        WheelPages=Math.Round(Math.Max(0.1m,Math.Min(10m,WheelPages)),1,MidpointRounding.AwayFromZero);
+        if(DefaultLayout<0||DefaultLayout>4)DefaultLayout=0;
+        if(DefaultLayout!=0)Reading=DefaultLayout==2;
+        if(ScreenOptions==null)ScreenOptions=new System.Collections.Generic.Dictionary<string,DisplayOptions>();
+        foreach(var v in ScreenOptions.Values)if(v!=null)v.Normalize();
         if(CustomGroups)AllMembers=false;
         if(Displays==null)Displays=new System.Collections.Generic.Dictionary<string,string>();
         if(TrayContent<0||TrayContent>2)TrayContent=0;
@@ -50,6 +85,7 @@ public class AppSettings {
         Themes.Normalize();
     }
     static int Clamp(int value,int min,int max){return Math.Max(min,Math.Min(max,value));}
+#if !SETTINGS_UI
     public static AppSettings Load(string folder,bool writeDefault){
         string path=Path.Combine(folder,"settings.json");AppSettings settings=new AppSettings();
         try{if(File.Exists(path))settings=new JavaScriptSerializer().Deserialize<AppSettings>(File.ReadAllText(path))??settings;
@@ -60,5 +96,6 @@ public class AppSettings {
         }catch(Exception e){if(writeDefault)try{File.WriteAllText(Path.Combine(folder,"settings-error.txt"),e.GetType().Name+": "+e.Message);}catch{}}
         settings.Normalize();return settings;
     }
+#endif
 }
 }

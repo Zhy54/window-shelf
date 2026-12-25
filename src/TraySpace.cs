@@ -67,11 +67,12 @@ partial class ShelfForm {
         return Rectangle.Intersect(gap,slot);
     }
     void UpdateSpace(){
-        var gap=cover&&settings.ReserveSpace&&Model.Pref.Pinned?Gap(Bounds,taskRect,reservedSlot,settings.RightSide):Rectangle.Empty;
+        var gap=cover&&Reserves&&Pinned?Gap(Bounds,taskRect,reservedSlot,RightEdge):Rectangle.Empty;
         if(gap.Width<=0||gap.Height<=0){HideSpace();return;}
         if(space==null||space.IsDisposed)space=new TraySpace();
         if(settings.TrayContent==2&&Host.tasks==null)Host.tasks=new TaskBook(Path.GetDirectoryName(statePath));
         space.Configure(gap,settings.TrayContent,scale,palette,Host.tasks);
+        trayClip.Apply(space,Host.flyoutBounds,Rectangle.Empty,Rectangle.Empty,Host.searchPanel);
         if(!space.Visible)space.Show(this);
     }
 }

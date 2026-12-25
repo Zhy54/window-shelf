@@ -11,11 +11,11 @@ sealed class WorkArea : IDisposable {
     internal struct Bar { public int Size; public IntPtr Handle; public uint Callback,Edge; public Native.RECT Rect; public IntPtr Param; }
     internal delegate UIntPtr Send(uint message,ref Bar data);
     readonly Send send;
-    public WorkArea():this(SHAppBarMessage){}
+    public WorkArea():this(SHAppBarMessage){Recreated=RegisterWindowMessage("TaskbarCreated");}
     internal WorkArea(Send callback){send=callback;}
     [DllImport("shell32.dll")] static extern UIntPtr SHAppBarMessage(uint message,ref Bar data);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
-    static readonly int Recreated=RegisterWindowMessage("TaskbarCreated");
+    readonly int Recreated;
     const int Change=0x8000+402;
     Bar bar;
     bool registered,dirty,busy;
@@ -63,6 +63,8 @@ partial class ShelfForm {
     readonly WorkArea reservation=new WorkArea();
     string display;
     int anchor;
+    int roomForExpansion=Int32.MaxValue;
+    int ExpandedPixels {get{return ReadingGeometry.Expanded(IconRailWidth(),S(settings.ExpandedWidth),roomForExpansion);}}
     bool cover;
     List<WindowItem> allWindows=new List<WindowItem>();
     ShelfForm Host {get{return root??this;}}
@@ -110,7 +112,7 @@ partial class ShelfForm {
             SetFonts(scale);
         }
         RefreshTheme(DateTime.Now);
-        Model.Windows=Filter(Host.allWindows,Scope(settings,display,primary),display);
+        SelectTasks();
         BuildRows();
         Invalidate();
     }
@@ -131,7 +133,10 @@ partial class ShelfForm {
             Math.Abs(right?bar.Right-monitor.Right:bar.Left-monitor.Left)<=4;
     }
     static int Reserve(AppSettings options,bool pinned,int rail,int wide,bool overlay) {
-        if(!options.ReserveSpace)return 0;
+        return Reserve(options.ReserveSpace,pinned,rail,wide,overlay);
+    }
+    internal static int Reserve(bool enabled,bool pinned,int rail,int wide,bool overlay) {
+        if(!enabled)return 0;
         return Math.Max(0,(pinned?Math.Max(rail,wide):rail)-(overlay?rail:0));
     }
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor,int kind,out uint x,out uint y);
@@ -140,7 +145,7 @@ partial class ShelfForm {
         var screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==display);
         if(screen==null||Scope(settings,display,screen.Primary)=="off")return false;
         var b=screen.Bounds;
-        bool right=settings.RightSide;
+        bool right=RightEdge;
         Native.RECT r;
         IntPtr h=IntPtr.Zero;
         string cls=screen.Primary?"Shell_TrayWnd":"Shell_SecondaryTrayWnd";
@@ -156,7 +161,7 @@ partial class ShelfForm {
         if(dpi>0&&Math.Abs(dpi-scale)>.02)SetFonts(dpi);
         int rail=cover?task.Width:S(settings.RailWidth);
         if(cover && screen.Primary && Native.FindWindowEx(h,IntPtr.Zero,"TrayNotifyWnd",null)==IntPtr.Zero)return false;
-        int reserve=Reserve(settings,Model.Pref.Pinned,rail,S(settings.ExpandedWidth),cover);
+        int reserve=Reserve(Reserves,Pinned,rail,ReadingGeometry.Expanded(rail,S(settings.ExpandedWidth),b.Width),cover);
         Rectangle slot=reservation.Place(Handle,b,right,reserve);
         reservedSlot=cover?slot:Rectangle.Empty;
         if(cover) {
@@ -177,6 +182,7 @@ partial class ShelfForm {
             taskRect=new Rectangle(right?anchor-rail:anchor,area.Top,rail,area.Height);
             trayRect=new Rectangle(taskRect.Left,area.Bottom,rail,0);
         }
+        roomForExpansion=right?anchor-b.Left:b.Right-anchor;
         return true;
     }
     void AddMove(ContextMenuStrip menu,WindowItem w) {

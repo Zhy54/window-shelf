@@ -72,6 +72,7 @@ internal static class L {
         else active = Available(dataDirectory).Find(p => String.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) ?? SystemPack();
     }
 
+    internal static Dictionary<string,string> Export(){return English.Messages.Keys.ToDictionary(key=>key,key=>T(key));}
     public static string T(string key) {
         string value;
         return active.Messages.TryGetValue(key, out value) && !String.IsNullOrWhiteSpace(value) ? value : English.Messages[key];

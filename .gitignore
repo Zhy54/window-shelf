@@ -9,3 +9,4 @@ window-shelf.data-dir
 *-error.txt
 *.log
 __pycache__/
+obj/

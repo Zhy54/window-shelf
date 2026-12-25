@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.3 · 2026-12-26
+
+- Add a compact mode, per-display layouts and separate close-button positions. Reading and pinned views now share a total width.
+- Page or scroll through windows, filter by display and search across displays. Group different apps, assign individual windows and exclude apps from grouping.
+- Open Home or the enabled Win+X tab in [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ/releases/tag/v1.0.2.3) from the Start button. Improve handling of OneDrive flyouts and Windows Search alongside the calendar.
+- Move settings into a WinUI 3 window with a JSON editor, partial updates, import, export and an English settings guide.
+
+Exit the old version and extract the full runtime ZIP, including Settings. Run as a standard user. Startup is managed with the included scripts. Check the executable path and turn off highest privileges on any existing login task.
+
 ## v1.1.2
 
 - Dock on either edge, with an independent icon rail or over a matching vertical taskbar. Reserve space for maximized windows and choose which windows each display lists.

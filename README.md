@@ -11,27 +11,20 @@ Window Shelf puts your open windows in a vertical list on either side of the scr
 | ![Two Notes windows stay visible while three Folders windows share one row](docs/images/pinned-en.png) | ![Hovering over Folders shows its three windows over the title area](docs/images/hover-en.png) |
 
 The app rendered these examples with sample titles and letter icons. On your desktop it uses the applications’ own icons.
+We recommend pairing Window Shelf with [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ) to launch apps from Home with a left-click on Start, open the enabled Win+X tab with a right-click and switch between running windows on the shelf.
 
 ## Get started
 
-1. On **Windows 11 x64 with .NET Framework 4.8**, download the file ending in `-win-x64.zip` from [Releases](https://github.com/Zhy54/window-shelf/releases/latest). Extract it to a folder you plan to keep, then run `WindowShelf.exe`. The executable is unsigned.
-2. Look for the icon strip along the **left edge of your primary display**. Point at an icon to see titles. Use the pin button to keep the list open.
-3. Open **⋯ → Settings → Sidebar** to choose the right edge, reserve space for maximized windows, or choose which displays show a shelf. Select **Apply sidebar settings**.
-4. To get back to the original taskbar, press **Ctrl+Alt+F12** if available, or click the Window Shelf notification icon to pause. Repeat to resume. Right-click that icon for settings and exit, even if every shelf is off.
+1. On Windows 11 x64, download the [runtime ZIP](https://github.com/Zhy54/window-shelf/releases/download/v1.1.3/WindowShelf-v1.1.3-win-x64.zip). Exit the old version, extract everything and keep the `Settings` folder. Run `WindowShelf.exe` as a standard user. The unsigned app requires .NET Framework 4.8. The settings window includes its .NET and Windows App SDK runtimes.
+2. Dock the rail on either edge or over the app area of a vertical taskbar on that side. Horizontal taskbars work too. Windhawk is optional. Choose **⋯ → Settings** or right-click the tray icon.
+3. Click the tray icon or press **Ctrl+Alt+F12** to pause or resume. Use the tray menu if the shortcut is busy. Windows can limit control of elevated apps.
 
-A standard horizontal taskbar works. Window Shelf then draws an independent rail alongside your desktop. If a vertical taskbar is already on the chosen edge, the shelf uses its width and covers its application area above the tray. Windows still manages the taskbar, Start, Search and notifications. Window Shelf does not rotate the taskbar or require Windhawk.
+## Browse and find windows
 
-## Choose how much to show
-
-| Goal | What to do |
-| --- | --- |
-| Keep the screen clear | Unpin the shelf. Hover to expand it and move away to return to icons. Adjust the delays in **Appearance**. |
-| Read long titles | Turn on **Show titles on hover when unpinned**. Choose 0, 2, 4 or 6 adjacent titles in total. Move across to a title to use its close button. |
-| Keep selected groups open | Pin the shelf and click a group icon or heading. Click again to fold it. Point at a folded group to preview its members. The preview scrolls independently when needed. |
-| Start from a preset | Choose **Expand All and Pin** or **Collapse All** in **⋯**. Clicking a group while pinned starts a new custom layout from that preset. To recall your previous layout instead, choose **Custom** directly. |
-| Spot groups quickly | Show or hide the count badge independently of the multi-window indicator. Pick a tint, a colored edge, both or neither. Adjust their colors in **Appearance** or **Themes**. |
-
-Custom choices follow the application group. If only one window remains, it gets an ordinary row. When more windows return, the saved choice applies again. The list scrolls instead of shrinking icons.
+- **Pinned and Hover**. Pin the wide list and click groups to fold or expand them. Hover over a folded group to preview its members. Expand all, fold all or restore your custom selection. Hover mode expands the rail on entry and folds it on exit.
+- **Compact and Reading**. Keep icons visible and click a group to pick a member, or preview the current title with 0, 2, 4 or 6 nearby titles. Expanded width includes the icons. Each mode can place × on the left, on the right or between icon and title.
+- **Navigation**. Page through windows or scroll continuously by 0.1 to 10 pages per wheel step. Select this display, all displays or a specific display in the footer. Search covers running windows across all displays. Clear it to restore the filter.
+- **Groups**. Start with the Office preset, pick apps, enter executable names or leave rules empty for manual assignments. Choose an avatar and exclude apps as needed. Right-click a window to assign it temporarily or restore automatic grouping. Assignments expire when the window closes or the shelf exits. Dissolving a group keeps its windows open. Adjust counts, backgrounds and accent lines independently.
 
 ## Work with windows
 
@@ -45,8 +38,6 @@ Custom choices follow the application group. If only one window remains, it gets
 | Right-click → Rename | Give the row a local alias. Enter saves, Esc cancels, and clearing the name restores the live title. The underlying file and window title stay unchanged. |
 | Right-click → Show on Other Display | Move the existing window. Choose a destination when there are several. |
 
-The Start button opens Windows Start. Right-click it for Win+X. Search opens Windows Search. You can hide either button in **Appearance**. Windows shortcuts such as Win+1 still use the native taskbar order.
-
 ## Set up displays and the tray area
 
 Each display can show **All windows**, **This display only**, or **Off**. Initially only the primary display is enabled and lists all windows. A secondary-display row has a separate background color. A split tint indicates a group spanning the primary and another display.
@@ -59,39 +50,20 @@ With a **vertical taskbar on the same edge**, pin the shelf, enable reservation 
 - **Calendar** uses arrows or the wheel to change months. Click the month heading to return to today.
 - **Local tasks** lets you add with **+**, check off an item, or click its text to edit or delete it. Scroll or use the page controls to see more. Tasks are local and shared by shelves using the same data directory.
 
-## Appearance and languages
+## Desktop and DeckZ
 
-Use **Appearance** for width, font, icon size, hover timing, colors and interface language. In **Themes**, create, duplicate, rename or delete palettes. Start with Mist Blue, Warm Paper, Graphite or a high-contrast palette. Select a theme manually, follow Windows app or system mode separately, or set a daily light/dark schedule across midnight.
+Start opens Windows Start by default. Right-click for the Windows Win+X menu. In **Settings → Desktop**, select the outer `DeckZ.exe` beside the empty `deckz-show-v2.flag` on a fixed local drive. Choose each action separately and apply. A disabled Win+X tab or a definite launch failure falls back to Windows. The magnifier opens Windows Search, which can stay alongside the calendar.
 
-English and Simplified Chinese are built in. To translate the app, select **Appearance → Open Language Pack Folder**, copy `en.json.example` to a new JSON file, then follow the [language pack guide](localization/README.md). Reopen Settings to select the pack.
+## Appearance, themes and settings files
 
-## Startup, updates and local files
+- Choose English, Simplified Chinese or a [language pack](localization/README.md). Adjust fonts, icons, widths, hover timing and colors. Create, copy, rename and delete themes. Switch manually, follow the Windows app or system mode, or set a schedule.
+- **Apply changes** saves the draft across pages. Save groups separately. Reload discards pending edits. Back up `%LOCALAPPDATA%\WindowShelf` before upgrading.
+- **Settings File** lets you edit, import and export JSON. Read the [settings guide](src/settinghelp.md) or ask an AI for just the fields to change. Try `{"ExpandedWidth":360}` in **Paste changes**, review and apply. Per-display overrides take precedence. Exports exclude groups and local tasks. Check paths before sharing.
 
-Startup is optional. Enable it in **Settings → Startup & Permissions**. Use ordinary privileges for everyday use. Windows may block operations on elevated applications. Pause the shelf to access the native taskbar, or choose elevated startup if you need it and trust the installation.
+## Startup and building from source
 
-To upgrade, exit the running copy, back up the data directory and extract the runtime into the same program folder. Preserve any `window-shelf.data-dir` file. Start the new executable. If moving or renaming the program, disable its sign-in task from the old copy first, then enable it from the new one. Before removal, disable startup and exit.
+Login startup is optional. Check the WindowShelf task after upgrading, update its path and clear highest privileges. The included `tools/Register-StartupTask.ps1` starts the app 30 seconds after sign-in by default. Use `tools/Unregister-StartupTask.ps1` to remove the task.
 
-The default data directory is `%LOCALAPPDATA%\WindowShelf`. A `window-shelf.data-dir` file beside the executable can point to another directory. Relative paths resolve from the program folder.
-
-| File | Contents |
-| --- | --- |
-| `settings.json` | Appearance, themes, display rules, language and group mode |
-| `preferences.json` | Pin state, custom groups, order and aliases |
-| `local-tasks.json` | UTF-8 plain-text JSON, created when you first save a task |
-| `languages/` | Optional translation files and the example |
-| `status.json` | Current geometry, counts and diagnostic window identifiers |
-
-Keep personal files private. Use **⋯ → Settings File → Open JSON**, then **Reload JSON** after an external edit. See the [configuration reference](docs/CONFIGURATION.en.md) for ranges and defaults.
-
-## Limits and troubleshooting
-
-- If the shelf disappears, check pause and display settings. It can yield to full-screen applications, Start or Search. When it cannot locate the primary vertical tray boundary, it hides to keep the tray accessible.
-- The shelf lists open windows. Browser tabs and pinned apps that are not running stay outside the list. Some applications share a host or change their identity. Aliases for individual windows may not survive closing and reopening a document.
-- Apps can reposition windows and open new dialogs. Moving a window does not protect it from screen capture. Check your sharing setup with non-sensitive content first.
-- Auto-hide, mixed DPI, taskbar modifications, application-specific focus rules and additional displays can affect behavior. See [validation and limits](docs/VALIDATION.en.md).
-
-## Build from source
-
-Run `.\build.ps1` in PowerShell from the source root on Windows. The script uses the .NET Framework x64 C# compiler and produces `bin\WindowShelf.exe`. No NuGet restore or separate .NET SDK is required. See [test instructions](docs/VALIDATION.en.md) and [versioning](docs/VERSIONING.md).
+Run `.\build-all.ps1` on Windows x64 with .NET 8 SDK and .NET Framework 4.8. Both components go into `bin`. Run `.\tests\check.ps1`, `.\tests\measure.ps1` and `.\tests\pipe.ps1 -DotNet dotnet` for headless checks.
 
 [MIT license](LICENSE) · Independent project, unaffiliated with Microsoft or Windhawk.
