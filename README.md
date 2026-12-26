@@ -6,11 +6,14 @@
 
 Window Shelf puts your open windows in a vertical list on either side of the screen. Keep two working documents in view, fold a busy app into a single row, and point at its icon to pick a window without rearranging the list.
 
-| Pin the windows you use | Peek inside a folded group |
-| --- | --- |
-| ![Two Notes windows stay visible while three Folders windows share one row](docs/images/pinned-en.png) | ![Hovering over Folders shows its three windows over the title area](docs/images/hover-en.png) |
+| Keep notes open | Peek inside Folders | Search across screens |
+| --- | --- | --- |
+| ![Two notes stay visible while three folder windows share a row](docs/images/shelf-pinned-en.png) | ![Hovering over Folders reveals Documents, Downloads and Trip photos in the title area](docs/images/shelf-peek-en.png) | ![Searching for trip in the bottom bar finds Trip photos, Trip checklist and Trip budget across both screens](docs/images/shelf-search-en.png) |
 
-The app rendered these examples with sample titles and letter icons. On your desktop it uses the applications’ own icons.
+Type **trip** in the bottom bar to search every screen. The results include **Trip budget**, a spreadsheet open on the other display. Clear the search to return to the previous scope.
+
+These examples use sample titles and letter icons. On your desktop, Window Shelf uses the applications’ own icons.
+
 We recommend pairing Window Shelf with [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ) to launch apps from Home with a left-click on Start, open the enabled Win+X tab with a right-click and switch between running windows on the shelf.
 
 ## Get started
