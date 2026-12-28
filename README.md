@@ -1,69 +1,36 @@
-<img src="docs/images/WindowShelf.svg" width="48" alt="">
+# Window Shelf 1.1.4 Beta 10
 
-# Window Shelf
+Windows x64 本地试用版
 
-**English** · [简体中文](README.zh-CN.md) · [Download for Windows x64](https://github.com/Zhy54/window-shelf/releases/latest) · [Changelog](CHANGELOG.md)
+GitHub 预发行版：[Window Shelf 1.1.4 Beta 10](https://github.com/Zhy54/window-shelf/releases/tag/v1.1.4-beta.10) · [Windows x64 ZIP](https://github.com/Zhy54/window-shelf/releases/download/v1.1.4-beta.10/WindowShelf-1.1.4-beta.10-win-x64.zip)
 
-Window Shelf puts your open windows in a vertical list on either side of the screen. Keep two working documents in view, fold a busy app into a single row, and point at its icon to pick a window without rearranging the list.
+## 设置窗口与页面切换
 
-| Pin the windows you use | Peek inside a folded group |
-| --- | --- |
-| ![Two Notes windows stay visible while three Folders windows share one row](docs/images/pinned-en.png) | ![Hovering over Folders shows its three windows over the title area](docs/images/hover-en.png) |
+右键单击 Window Shelf 托盘图标，打开「设置-Shelf」。标题栏只显示短标题。窗口默认 1056 × 770，最小 500 × 400，按显示器缩放和可用工作区调整。点菜单按钮可以收窄或展开导航。窄窗的产品名和版本号会避开菜单按钮。「关于」保留底部的「重新加载」和「应用」。
 
-The app rendered these examples with sample titles and letter icons. On your desktop it uses the applications’ own icons.
-We recommend pairing Window Shelf with [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ) to launch apps from Home with a left-click on Start, open the enabled Win+X tab with a right-click and switch between running windows on the shelf.
+设置组件只在需要时启动。各页第一次访问时创建，切走后保留控件和有效编辑。外观页的颜色编辑器在展开色板时加载，部分数值框接近可视区域时加载。关闭设置后独立进程退出。
 
-## Get started
+## 保存、放弃和导出设置
 
-1. On Windows 11 x64, download the [runtime ZIP](https://github.com/Zhy54/window-shelf/releases/download/v1.1.3/WindowShelf-v1.1.3-win-x64.zip). Exit the old version, extract everything and keep the `Settings` folder. Run `WindowShelf.exe` as a standard user. The unsigned app requires .NET Framework 4.8. The settings window includes its .NET and Windows App SDK runtimes.
-2. Dock the rail on either edge or over the app area of a vertical taskbar on that side. Horizontal taskbars work too. Windhawk is optional. Choose **⋯ → Settings** or right-click the tray icon.
-3. Click the tray icon or press **Ctrl+Alt+F12** to pause or resume. Use the tray menu if the shortcut is busy. Windows can limit control of elevated apps.
+- 普通设置共用草稿，切页不会保存。点「应用」一起保存。改回原值后，未应用提示消失。「重新加载」从磁盘读取 `settings.json`。有未应用的编辑时，关闭或重新加载都要确认，默认继续编辑。
+- 小组在编辑器中单独保存，禁组规则立即生效。放弃普通设置不会撤销这些操作。
+- 「设置文件」默认导出侧栏最近确认的已保存设置，**不含未应用的更改**。想保留尚未应用的修改，选「导出草稿」。选择文件夹后新建带时间的 JSON 文件，文件名中分别有 `settings` 或 `draft`。不会覆盖同名文件。
+- 文件被其他程序修改时，先导出需要的草稿，再重新加载。失去连接时也能导出草稿。无效输入、小组规则、排序和本地待办不随这两种副本导出。导入设置后，核对屏幕、主题和 DeckZ 路径，再点「应用」。
 
-## Browse and find windows
+## 试用和返回原版
 
-- **Pinned and Hover**. Pin the wide list and click groups to fold or expand them. Hover over a folded group to preview its members. Expand all, fold all or restore your custom selection. Hover mode expands the rail on entry and folds it on exit.
-- **Compact and Reading**. Keep icons visible and click a group to pick a member, or preview the current title with 0, 2, 4 or 6 nearby titles. Expanded width includes the icons. Each mode can place × on the left, on the right or between icon and title.
-- **Navigation**. Page through windows or scroll continuously by 0.1 to 10 pages per wheel step. Select this display, all displays or a specific display in the footer. Search covers running windows across all displays. Clear it to restore the filter.
-- **Groups**. Start with the Office preset, pick apps, enter executable names or leave rules empty for manual assignments. Choose an avatar and exclude apps as needed. Right-click a window to assign it temporarily or restore automatic grouping. Assignments expire when the window closes or the shelf exits. Dissolving a group keeps its windows open. Adjust counts, backgrounds and accent lines independently.
+1. 从托盘退出正在使用的 Window Shelf。暂停会保留进程。用普通权限运行 `WindowShelf-1.1.4-beta.10.exe`，保留旁边的 `Settings` 和 `Notices` 目录。
+2. 本版使用独立目录 `%LOCALAPPDATA%\WindowShelf-Trials\1.1.4-beta.10`，不自动导入个人设置，不接管登录任务或注册全局暂停键。
+3. 如需联动，在「桌面入口」选择 DeckZ 1.0.2.4 Beta 7、Beta 8、Beta 9 或兼容副本的外层 `DeckZ.exe`。左键主页和右键 Win+X 可以分别设置，默认使用 Windows。
+4. 结束试用时从托盘退出 Beta 10，再打开原版。不同版本的设置、小组、排序和待办分别保存。
 
-## Work with windows
+## 构建与无界面复验
 
-| Action | Result |
-| --- | --- |
-| Left-click a window | Activate it, restore it if minimized, or minimize it if already in front. |
-| Double-click the same row / middle-click | Minimize / maximize. |
-| Point at a window and click **×** | Request a normal close. The app can ask to save or hide in its tray. **Edge close buttons on hover** brings the target to the outer edge in compact mode. |
-| Right-click a group | Rename it, expand or fold it, or request closure of all its windows. Check the count before closing the group. |
-| Drag | Move an application in the list or reorder windows within the same group. |
-| Right-click → Rename | Give the row a local alias. Enter saves, Esc cancels, and clearing the name restores the live title. The underlying file and window title stay unchanged. |
-| Right-click → Show on Other Display | Move the existing window. Choose a destination when there are several. |
+从源码根目录执行 `.\build-all.ps1`，需要 Windows x64、.NET Framework 4.8、.NET 8 SDK 和项目中指定的 NuGet 包。可用 `-DotNet` 指定 SDK 的 dotnet.exe，`-Feed` 指定已有的离线包目录。测试构建使用 SDK 8.0.428。主程序在 bin，独立 WinUI 运行文件在 bin\Settings，两者一同使用。build.ps1 仅生成侧栏，build-ui.ps1 负责设置组件及资源索引校验。
 
-## Set up displays and the tray area
-
-Each display can show **All windows**, **This display only**, or **Off**. Initially only the primary display is enabled and lists all windows. A secondary-display row has a separate background color. A split tint indicates a group spanning the primary and another display.
-
-**Reserve space for maximized windows** sets aside the compact rail width when unpinned and the expanded width when pinned. A temporary hover expansion can cover content. The standalone width setting applies when the shelf is independent of the taskbar.
-
-With a **vertical taskbar on the same edge**, pin the shelf, enable reservation and choose **Reserved area beside tray**. The shelf must extend beyond the tray. Small spaces fall back to the sidebar color.
-
-- **Match sidebar** fills the gap without covering notification icons.
-- **Calendar** uses arrows or the wheel to change months. Click the month heading to return to today.
-- **Local tasks** lets you add with **+**, check off an item, or click its text to edit or delete it. Scroll or use the page controls to see more. Tasks are local and shared by shelves using the same data directory.
-
-## Desktop and DeckZ
-
-Start opens Windows Start by default. Right-click for the Windows Win+X menu. In **Settings → Desktop**, select the outer `DeckZ.exe` beside the empty `deckz-show-v2.flag` on a fixed local drive. Choose each action separately and apply. A disabled Win+X tab or a definite launch failure falls back to Windows. The magnifier opens Windows Search, which can stay alongside the calendar.
-
-## Appearance, themes and settings files
-
-- Choose English, Simplified Chinese or a [language pack](localization/README.md). Adjust fonts, icons, widths, hover timing and colors. Create, copy, rename and delete themes. Switch manually, follow the Windows app or system mode, or set a schedule.
-- **Apply changes** saves the draft across pages. Save groups separately. Reload discards pending edits. Back up `%LOCALAPPDATA%\WindowShelf` before upgrading.
-- **Settings File** lets you edit, import and export JSON. Read the [settings guide](src/settinghelp.md) or ask an AI for just the fields to change. Try `{"ExpandedWidth":360}` in **Paste changes**, review and apply. Per-display overrides take precedence. Exports exclude groups and local tasks. Check paths before sharing.
-
-## Startup and building from source
-
-Login startup is optional. Check the WindowShelf task after upgrading, update its path and clear highest privileges. The included `tools/Register-StartupTask.ps1` starts the app 30 seconds after sign-in by default. Use `tools/Unregister-StartupTask.ps1` to remove the task.
-
-Run `.\build-all.ps1` on Windows x64 with .NET 8 SDK and .NET Framework 4.8. Both components go into `bin`. Run `.\tests\check.ps1`, `.\tests\measure.ps1` and `.\tests\pipe.ps1 -DotNet dotnet` for headless checks.
-
-[MIT license](LICENSE) · Independent project, unaffiliated with Microsoft or Windhawk.
+- `.\tests\check.ps1` 引用侧栏程序集测试生产逻辑，`.\tests\measure.ps1` 通过 WPF FormattedText 测量真实字体与布局模型，不创建窗口。
+- `.\tests\pipe.ps1 -DotNet dotnet` 编译纯控制台收发两端，使用生产代码读写临时配置。可指定本地 SDK、离线包目录。测试不启动产品。
+- `.\tests\protocol.ps1 -DeckSource <DeckZ 1.0.2.4 Beta 8 源码根目录> -Compiler <支持 C# 9 的 .NET Framework Roslyn csc.exe> -Launcher <外层 DeckZ.exe>` 仅编译读取参数、检查启用状态和调度队列所需片段。外层程序只校验路径与标记。上述验证都可用 `-Product` 指定解压后的同版本主程序。
+- `.\tests\idle.ps1` 在未显示的测试侧栏上验证状态文件和列表重建。`.\tests\replies.ps1` 使用临时命名管道检查回执、断开、超时及路径不匹配。`HotClient.cs` 仅用于指定的独立测试桌面和带有临时标记的目录。
+- `.\tests\dock.ps1` 在未显示的测试窗口上反复改变托盘高度，核对右侧控件像素、点击位置、搜索选区、列表位置和托盘避让。
+- `.\tests\paint.ps1` 用模拟窗口调用隐藏侧栏的实际绘制方法，核对局部像素和悬停范围并记录耗时与托管分配。`-Product` 也可指向 1.1.4 Beta 9 主程序，便于比对两个版本的 `paint.json`。

@@ -35,6 +35,6 @@ internal sealed class Client : IDisposable {
         return JsonSerializer.Deserialize<Packet>(line,Json)??throw new InvalidDataException();
     }
     public void Send(Request r){writer.WriteLine(JsonSerializer.Serialize(r,Json));}
-    public void Ready(){writer.WriteLine("ShelfSettings.ready");}
+    public void Ready(){writer.WriteLine("ShelfSettingsBeta114_10.ready");}
     public void Dispose(){input.Dispose();output.Dispose();}
 }

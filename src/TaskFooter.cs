@@ -6,7 +6,19 @@ using System.Windows.Forms;
 namespace WindowShelf {
 partial class ShelfForm {
     int page,pageCount=1;
-    int ListBottom { get {return Height-FooterLayout.Height(Height,headerHeight,rowHeight,S(32));} }
+    int ListBottom {get{return trayLayout.Docked?trayLayout.ListBottom:FooterBounds.Top;}}
+    Rectangle FooterBounds {
+        get {
+            if(trayLayout.Docked) {
+                var f=trayLayout.Footer;
+                // Very narrow columns have a page row only when it is needed.
+                if(pageCount<=1 && f.Height==S(32)*3){f.Y+=S(32);f.Height-=S(32);}
+                return f;
+            }
+            int h=FooterLayout.Height(Height,headerHeight,rowHeight,S(32));
+            return new Rectangle(Narrow?RailX:0,Height-h,Narrow?IconRailWidth():Width,h);
+        }
+    }
     string selectedScope,configuredScope,targetScreen;
     string[] connected=new string[0];
     TextBox searchBox;
@@ -30,8 +42,9 @@ partial class ShelfForm {
         ResetList();ClearGroupHover();ClearStrip();SelectTasks();BuildRows();Invalidate();
     }
     FooterLayout LayoutFooter() {
-        return FooterLayout.Build(Narrow?RailX:0,Narrow?IconRailWidth():Width,Height,Height-ListBottom,S(32),
-            Narrow,page,pageCount,display,targetScreen,connected,Searching,L.T("allShort"),L.T("hereShort"),L.T("taskShort"));
+        var area=FooterBounds;
+        return FooterLayout.Build(area.Left,area.Width,area.Bottom,area.Height,S(32),
+            Narrow,page,pageCount,display,targetScreen,connected,Searching,L.T("allShort"),L.T("hereShort"),L.T("taskShort"),trayLayout.Docked);
     }
     void PlaceSearch() {
         if(searchBox==null)return;
@@ -126,11 +139,11 @@ partial class ShelfForm {
     }
     void DrawFooter(Graphics g) {
         var f=LayoutFooter();
-        if(f.Bottom>=Height)return;
+        var area=FooterBounds;
+        if(area.Height<=0)return;
         var text=C(palette.Text,"#303844");
         var accent=C(palette.Accent,"#56759A");
-        int x=Narrow?RailX:0,w=Narrow?IconRailWidth():Width;
-        using(var fill=new SolidBrush(C(palette.Header,"#E9ECF0")))g.FillRectangle(fill,x,f.Bottom,w,Height-f.Bottom);
+        using(var fill=new SolidBrush(C(palette.Header,"#E9ECF0")))g.FillRectangle(fill,area);
         var align=TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.SingleLine|
             TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis;
         using(var highlight=new SolidBrush(accent)) {

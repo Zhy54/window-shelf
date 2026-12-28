@@ -94,17 +94,58 @@ public sealed partial class Shell {
         };
         Card(stack,key,button,help,glyph);return button;
     }
-    NumberBox Number(Panel stack,string key,double value,double low,double high,Action<double> set,double step=1,string help=null) {
+    NumberBox Number(Panel stack,string key,double value,double low,double high,Action<double> set,double step=1,string help=null,bool defer=false) {
         var box=new NumberBox{Width=198,Minimum=low,Maximum=high,SmallChange=step,LargeChange=step*5,Value=value,
-            SpinButtonPlacementMode=NumberBoxSpinButtonPlacementMode.Inline,ValidationMode=NumberBoxValidationMode.InvalidInputOverwritten};
+            SpinButtonPlacementMode=NumberBoxSpinButtonPlacementMode.Inline,ValidationMode=NumberBoxValidationMode.Disabled};
         int page=selected;
-        box.ValueChanged+=(_,e)=>{
-            if(double.IsNaN(e.NewValue)){Validate(box,page,T("invalidNumber"));Message(T("invalidNumber"));return;}
-            var n=step<1?Math.Round(e.NewValue,1,MidpointRounding.AwayFromZero):Math.Round(e.NewValue);
-            if(Math.Abs(n-e.NewValue)>.00001)box.Value=n;
-            Validate(box,page,null);set(n);Edit();
+        void UpdateNumber(double n){
+            if(building||busy)return;
+            if(!double.IsFinite(n)||n<box.Minimum||n>box.Maximum||
+                Math.Abs(n-Math.Round(n,step<1?1:0))>.00001){
+                Validate(box,page,T("invalidNumber"));Edit();return;
+            }
+            Validate(box,page,null);set(Math.Round(n,step<1?1:0));Edit();
+        }
+        box.ValueChanged+=(_,e)=>UpdateNumber(e.NewValue);
+        // NumberBox defers ValueChanged until focus moves. Include in-progress text on close, too.
+        TextBox input=null;
+        box.Loaded+=(_,_)=>{
+            var current=NumberInput(box);
+            if(current==null||input==current)return;
+            input=current;
+            input.TextChanging+=(_,_)=>{
+                if(current==input)UpdateNumber(double.TryParse(current.Text,System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.CurrentCulture,out var n)?n:double.NaN);
+            };
         };
-        Card(stack,key,box,help);return box;
+        if(!defer){Card(stack,key,box,help);return box;}
+        // Reserve the final editor size. Create its visual tree once, near the viewport
+        // or on keyboard focus, then keep the same input alive across page changes.
+        var slot=new ContentControl{Width=box.Width,MinHeight=35,IsTabStop=true,
+            HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Center};
+        NameOf(box,T(key));
+        void Mount(){
+            if(slot.Content!=null)return;
+            slot.EffectiveViewportChanged-=InRange;
+            slot.Content=box;slot.IsTabStop=false;
+        }
+        void InRange(FrameworkElement sender,EffectiveViewportChangedEventArgs args){
+            if(args.EffectiveViewport.Height>0&&Math.Abs(args.BringIntoViewDistanceY)<96)Mount();
+        }
+        slot.EffectiveViewportChanged+=InRange;
+        slot.GotFocus+=(_,e)=>{
+            if(!ReferenceEquals(e.OriginalSource,slot))return;
+            Mount();box.Focus(FocusState.Keyboard);
+        };
+        Card(stack,key,slot,help);return box;
+    }
+    static TextBox NumberInput(DependencyObject element){
+        if(element is TextBox text)return text;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(element);i++){
+            var child=NumberInput(VisualTreeHelper.GetChild(element,i));
+            if(child!=null)return child;
+        }
+        return null;
     }
     TextBox Input(Panel stack,string key,string initial,Action<string> set,bool track=true){
         var input=new TextBox{Text=initial??"",TextWrapping=TextWrapping.Wrap,MinHeight=38,MaxWidth=270,MinWidth=220,Padding=new Thickness(10,7,10,7),FontSize=16};

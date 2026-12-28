@@ -26,7 +26,8 @@ partial class ShelfForm {
         foreach(var view in Host.mirrors.Values.Concat(new[]{Host})) {
             view.ClearAvatars();view.ClearStrip();view.ClearGroupHover();view.ResetList();
         }
-        Host.Save();Host.RefreshWindows();
+        if(notify)Host.Save(); // SettingsService already committed its own group changes.
+        Host.RefreshWindows();
         if(notify&&Host.settingsForm!=null)Host.settingsForm.RefreshGroups();
     }
     internal void EditUserGroup(UserGroup original,WindowItem assign,IWin32Window owner=null) {

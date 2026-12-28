@@ -108,5 +108,11 @@ public sealed partial class Shell {
         },true),Btn("localCancel",CancelGroup)}));
         return stack;
     }
-    void CancelGroup(){editor=null;Message("");Replace(1,true);}
+    async void CancelGroup(){
+        if(editor==null)return;
+        var original=groups.Custom.FirstOrDefault(g=>g.Key==editor.Key)??new GroupItem();
+        if((editor.Name!=original.Name||editor.Apps!=original.Apps||editor.Avatar!=original.Avatar)&&
+            !await Confirm(T("groupDiscard"),"groupDiscardAction","keepEditing"))return;
+        editor=null;Message("");Replace(1,true);
+    }
 }

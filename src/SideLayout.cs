@@ -21,7 +21,7 @@ partial class ShelfForm {
     Rectangle strip;
     bool resizingStrip;
     string ReadingTitle(ShelfRow r) {
-        if(r.Header)return Model.GroupLabel(r.Group)+(settings.ShowGroupCount?"  ("+Model.Children(r.Group).Count+")":"");
+        if(r.Header)return Model.GroupLabel(r.Group)+(settings.ShowGroupCount?"  ("+r.Members.Count+")":"");
         var w=r.Window;
         return String.IsNullOrEmpty(w.Alias)||w.Alias==w.Title?w.Title:w.Label+"  ·  "+w.Title;
     }
@@ -138,9 +138,10 @@ partial class ShelfForm {
         return Width-S(r.Header||AtRailClose(r)?8:settings.CloseButtonWidth+5);
     }
     void GroupMark(Graphics g,ShelfRow row) {
+        if(!row.Inline&&!row.Child)return;
         var color=C(palette.GroupLine,"#507BA4");
         if(row.Inline) {
-            bool last=row.Child && Model.Children(row.Group).Last()==row.Window;
+            bool last=row.Child && row.Members[row.Members.Count-1]==row.Window;
             int x=RightEdge?Width-S(10):S(10);
             int mid=row.Bounds.Top+rowHeight/2;
             using(var tint=new SolidBrush(Color.FromArgb(row.Header?58:25,color)))

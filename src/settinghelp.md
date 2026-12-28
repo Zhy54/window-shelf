@@ -1,6 +1,6 @@
 # Window Shelf settings guide
 
-For Window Shelf 1.1.3. This guide lives beside settings.json.
+For Window Shelf 1.1.4 Beta 10. This guide lives beside settings.json.
 
 ## Ask an AI to change a setting
 
@@ -19,8 +19,11 @@ Stage changes, review the listed fields and the relevant settings pages,
 then apply. A per-screen Layout other than 0 overrides DefaultLayout.
 Reload discards the whole draft and reads the saved file again.
 
-For a change that depends on your current settings, export a copy. Export
-includes pending edits. Keep a backup first. Review DeckZPath, display IDs,
+Export saved settings uses the last values confirmed by Window Shelf.
+It excludes pending edits. Reload reads settings.json from disk.
+Export draft includes the current valid edits, even after a disconnect.
+Neither action applies settings. Choose an output folder for a new file.
+Keep a backup first. Review DeckZPath, display IDs,
 custom theme names and fonts before sharing. A small excerpt often suffices.
 Group membership, window history and local tasks live outside this file.
 
@@ -64,6 +67,9 @@ integers unless specified, and strings in double quotes. Limit input to 1 MiB.
   use AllMembers true for expanded groups or false for folded groups.
   ShowGroupCount is boolean. GroupIndicator is 0 none, 1 tint, 2 edge,
   3 both. TrayContent is 0 matching background, 1 calendar, 2 local tasks.
+  When pinned with reserved space beside a vertical taskbar, navigation
+  and search sit above the bottom-aligned widget. With no widget, search
+  sits at the bottom. Changes to the tray do not move these controls.
 
 ## Colors and themes
 

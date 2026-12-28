@@ -37,6 +37,10 @@ internal static class PageLayout {
     public static readonly int[] Modes={3,1,4,2};
     public static string ModeKey(int n){return n==3?"modeOpen":n==4?"modeClosed":n==2?"modeRead":"modeFloat";}
     public const int OpenAt=960,CompactAt=680,PaneWidth=216;
+    public static int InitialExtent(int available,double dpiScale,int target,int minimum,int margin){
+        double dips=Math.Min(target,Math.Max(minimum,available/dpiScale-margin));
+        return Math.Min(available,(int)Math.Round(dips*dpiScale));
+    }
     public static int Columns(double available,int count,double cell) {
         return Math.Max(1,Math.Min(count,(int)((available+8)/(cell+8))));
     }

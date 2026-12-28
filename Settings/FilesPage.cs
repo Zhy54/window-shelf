@@ -23,10 +23,34 @@ public sealed partial class Shell {
         Add(page,Flow(new[]{
             Btn("jsonPatch",()=>FileAction("jsonPatch"),true),
             Btn("jsonEdit",()=>FileAction("jsonEdit")),
-            Btn("jsonImport",()=>FileAction("jsonImport")),
-            Btn("jsonExport",()=>FileAction("jsonExport"))
+            Btn("jsonImport",()=>FileAction("jsonImport"))
         },165));
+        Section(page,"jsonExportTitle","jsonExportNote");
+        Add(page,Flow(new[]{
+            Btn("jsonExport",()=>ExportCopy(false),true),
+            Btn("jsonDraft",()=>ExportCopy(true))
+        },190));
+        Add(page,Note(T("jsonDraftNote")));
         return page;
+    }
+    async void ExportCopy(bool draft){
+        if(dialog||busy)return;
+        dialog=true;
+        try{
+            // A folder picker never creates or truncates the user's selected settings.json.
+            var picker=new FolderPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.FileTypeFilter.Add("*");
+            var folder=await picker.PickSingleFolderAsync();
+            if(folder==null)return;
+            if(string.IsNullOrWhiteSpace(folder.Path)||Path.TrimEndingDirectorySeparator(folder.Path)
+                .Equals(Path.TrimEndingDirectorySeparator(state.SettingsFolder),StringComparison.OrdinalIgnoreCase)){
+                Message(T("jsonDest"));return;
+            }
+            var path=await ConfigJson.ExportCopyAsync(folder.Path,baseline,cfg,draft);
+            FileNotice(T(draft?"jsonDraftSaved":"jsonSaved")+" · "+path);
+        }catch(Exception ex){Message(ex.Message);}
+        finally{dialog=false;}
     }
     void FileNotice(string text){
         ErrorBar.Severity=InfoBarSeverity.Informational;
@@ -38,18 +62,6 @@ public sealed partial class Shell {
         dialog=true;
         try{
             int revision=state.Revision;
-            if(action=="jsonExport"){
-                var picker=new FileSavePicker{SuggestedFileName="WindowShelf-settings"};
-                WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
-                picker.FileTypeChoices.Add("JSON",new[]{".json"});
-                var file=await picker.PickSaveFileAsync();
-                if(file==null)return;
-                if(string.Equals(Path.GetDirectoryName(file.Path),state.SettingsFolder,StringComparison.OrdinalIgnoreCase)){
-                    Message(T("jsonDest"));return;
-                }
-                await Windows.Storage.FileIO.WriteTextAsync(file,ConfigJson.Export(cfg));
-                FileNotice(T("jsonSaved")+" · "+file.Path);return;
-            }
             string text=action=="jsonEdit"?ConfigJson.Export(cfg):"";
             if(action=="jsonImport"){
                 var path=await Pick(".json");

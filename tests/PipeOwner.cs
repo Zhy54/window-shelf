@@ -46,6 +46,11 @@ class Fixture {
             !final.Contains("\"Unknown\":99")||!final.Contains("\"Unmanaged\":\"ok\""))throw new Exception("persistence, override or refresh mismatch");
         var external=final+" ";
         File.WriteAllText(file,external);
+        var intact=pref.Rules;
+        service.PersistGroups=next=>{throw new IOException("simulated lock");};
+        var blocked=service.Receive(new Request{Action="never",Flag=true,Groups=7});
+        if(blocked.Kind!="error"||pref.Rules!=intact||pref.Rules.NeverAll||regroup!=7)
+            throw new Exception("failed independent write modified live groups");
         if(service.Receive(new Request{Action="apply",Revision=4,Data=new AppSettings()}).Kind!="error"||
             File.ReadAllText(file)!=external)throw new Exception("conflict overwrote file");
         if(service.Receive(new Request{Action="reload"}).Kind!="init"||reload!=5)throw new Exception("external reload");

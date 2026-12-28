@@ -116,7 +116,18 @@ partial class ShelfForm {
         BuildRows();
         Invalidate();
     }
-    void TogglePause() {Host.paused=!Host.paused;Host.UpdatePlacement();}
+    void TogglePause() {
+        var host=Host;
+        host.paused=!host.paused;
+        host.timer.Interval=host.paused?1800:300;
+        host.tick=0;
+        if(!host.paused){
+            host.lastScan=DateTime.UtcNow;
+            host.RefreshWindows();
+        }
+        host.UpdatePlacement();
+        host.WriteStatus();
+    }
     void UpdateMirrors() {
         foreach(var view in mirrors.Values) {
             view.paused=paused;
