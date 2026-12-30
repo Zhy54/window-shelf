@@ -72,4 +72,6 @@ Alternatively, use the [registration script](tools/Register-StartupTask.ps1) wit
 
 Run `.\build-all.ps1` on Windows x64 with .NET 8 SDK and .NET Framework 4.8. Both components go into `bin`. Run `.\tests\check.ps1`, `.\tests\measure.ps1` and `.\tests\pipe.ps1 -DotNet dotnet` for headless checks.
 
-[MIT license](LICENSE) · Independent project, unaffiliated with Microsoft or Windhawk.
+Independent project, unaffiliated with Microsoft or Windhawk.
+
+**Window Shelf** → [Side Taskbar](https://github.com/Zhy54/Side.Taskbar)

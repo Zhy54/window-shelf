@@ -72,4 +72,6 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 
 在 Windows x64 上使用 .NET 8 SDK 和 .NET Framework 4.8，运行 `.\build-all.ps1`。主程序和设置组件均输出到 `bin`。可运行 `.\tests\check.ps1`、`.\tests\measure.ps1` 和 `.\tests\pipe.ps1 -DotNet dotnet` 进行无界面检查。
 
-[MIT 许可证](LICENSE) · 独立项目，与 Microsoft 和 Windhawk 无隶属关系。
+独立项目，与 Microsoft 和 Windhawk 无隶属关系。
+
+**Window Shelf** → [Side Taskbar](https://github.com/Zhy54/Side.Taskbar)
