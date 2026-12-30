@@ -405,6 +405,7 @@ partial class ShelfForm : Form {
             trayIcon.MouseClick+=delegate(object s,MouseEventArgs e){if(e.Button==MouseButtons.Left){TogglePause();}else if(e.Button==MouseButtons.Right)ShowMainMenu(Cursor.Position);};
             timer.Interval=300;timer.Tick+=delegate{Tick();};
             Shown+=delegate {
+                if(!pauseKey)pauseKey=RegisterHotKey(Handle,1,0x4000|2|4,(uint)Keys.F12);
                 shellEventHandler=OnShellOrderChanged;
                 foregroundHook=WatchShellEvent(Native.ForegroundChanged);
                 reorderHook=WatchShellEvent(Native.ObjectsReordered);
@@ -1060,12 +1061,25 @@ partial class ShelfForm : Form {
             m.Items.Add(new ToolStripMenuItem(L.T(label),null,delegate{if(Host.ChangeGroupMode(selected)&&selected!=GroupDisplay.Folded&&!Pinned)ToggleWidth();}){
                 Checked=settings.GroupMode==mode&&(Pinned||mode==GroupDisplay.Folded)});
         }
-        m.Items.Add(new ToolStripSeparator());m.Items.Add(paused?L.T("resume"):L.T("pause"),null,delegate{TogglePause();});
+        m.Items.Add(new ToolStripSeparator());m.Items.Add((paused?L.T("resume"):L.T("pause"))+(Host.pauseKey?"    Ctrl+Alt+F12":""),null,delegate{TogglePause();});
         m.Items.Add(L.T("settings"),null,delegate{OpenSettings();});
         m.Items.Add(L.T("exit"),null,delegate{Host.Close();});ShowShelfMenu(m,p);
     }
     void OpenSettings(){Host.OpenEditor(null,null);}
+    bool pauseKey;
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint modifiers,uint key);
+    [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
+    protected override void OnHandleCreated(EventArgs e){
+        base.OnHandleCreated(e);
+        if(!testMode && root==null && trayIcon!=null && !pauseKey)
+            pauseKey=RegisterHotKey(Handle,1,0x4000|2|4,(uint)Keys.F12);
+    }
+    protected override void OnHandleDestroyed(EventArgs e){
+        if(pauseKey){UnregisterHotKey(Handle,1);pauseKey=false;}
+        base.OnHandleDestroyed(e);
+    }
     protected override void WndProc(ref Message m){
+        if(m.Msg==0x0312&&pauseKey&&m.WParam.ToInt32()==1){TogglePause();return;}
         if(reservation!=null)reservation.Notice(m);
         // Keep the current app in the foreground until the row decides whether to minimize it.
         if(m.Msg==0x21&&editor==null){m.Result=new IntPtr(3);return;}
@@ -1094,7 +1108,7 @@ partial class ShelfForm : Form {
                 tray=new{x=trayRect.X,y=trayRect.Y,width=trayRect.Width,height=trayRect.Height},
                 windowCount=Model.Windows.Count,groupCount=Model.Windows.Select(w=>w.Group).Distinct().Count(),rowCount=rows.Count,
                 expanded=Pinned||hoverExpanded,pinned=Pinned,inlineEditing=editor!=null,
-                compactWidth=Model.Pref.CompactWidth,expandedWidth=settings.ExpandedWidth,hotkey=false
+                compactWidth=Model.Pref.CompactWidth,expandedWidth=settings.ExpandedWidth,hotkey=pauseKey
             };
             var lines=rows.Select(r=>new{header=r.Header,
                 handle=(r.Header?r.Members[0].Handle:r.Window.Handle).ToInt64(),
@@ -1278,14 +1292,21 @@ partial class ShelfForm : Form {
 static class Program {
     public static readonly bool UiVerification=false;
     [STAThread] static void Main(string[] args) {
-        // No inherited path override, scheduler helper, desktop fixture or global shortcut.
+        using(var user=System.Security.Principal.WindowsIdentity.GetCurrent())
+            if(user.IsSystem||!Environment.UserInteractive){Environment.ExitCode=2;return;}
+        if(args.Length==4&&args[0]=="--update-startup"){
+            Environment.ExitCode=ShelfStartup.ApplyFromCommandLine(args[1],args[2],args[3]);return;
+        }
+        if(args.Length==1&&(args[0]=="--deck-home"||args[0]=="--deck-winx")){
+            Environment.ExitCode=DesktopEntry.FromDesktop(args[0]=="--deck-winx");return;
+        }
         if(args.Length!=0){Environment.ExitCode=2;return;}
         try{Native.SetProcessDpiAwarenessContext(new IntPtr(-4));}catch{}
         Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
         bool created;
         using(var mutex=new Mutex(true,ShelfPolicy.Instance,out created)) {
             if(!created)return;
-            if(!ShelfPolicy.Standard()||ShelfPolicy.DailyActive()) {
+            if(ShelfPolicy.DailyActive()) {
                 MessageBox.Show(L.T("startupGuard"),ShelfPolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Information);
                 return;
             }

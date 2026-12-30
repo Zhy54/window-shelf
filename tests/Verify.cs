@@ -70,6 +70,11 @@ static class ShelfChecks {
         Check(DesktopEntry.Dispatch(cfg,true,true,boot,(x,right)=>Delivery.Unconfirmed)&&starts==0,"Link / no duplicate after missing reply");
         Check(DesktopEntry.Dispatch(cfg,true,true,boot,(x,right)=>Delivery.Start)&&starts==1,"Link / cold fallback once");
         Check(!DesktopEntry.Dispatch(cfg,true,false,boot,(x,right)=>Delivery.Handled)&&starts==1,"Link / elevated blocked before send");
+        int relays=0;
+        Check(DesktopEntry.Open(cfg,true,false,delegate(bool right){relays++;return right;})&&relays==1,"Link / elevated uses desktop for Win+X");
+        Check(!DesktopEntry.Open(cfg,true,false,delegate(bool right){return false;}),"Link / failed relay restores native action");
+        Check(ShelfStartup.ApplyFromCommandLine("0","1","x")==2,"Startup / invalid flags rejected");
+        Check(ShelfStartup.ApplyFromCommandLine("1","1","wrong")==2,"Startup / requester mismatch rejected");
     }
     static void Groups() {
         var pref=new Preferences();
@@ -660,7 +665,7 @@ static class ShelfChecks {
             Check(!Native.WaitForOverflow(true,true,true,new Rectangle(0,-1440,275,1440),overflowBounds),"Overflow / separate monitor");
             Check(!Native.WaitForOverflow(true,true,true,new Rectangle(0,0,92,1440),overflowBounds),"Overflow / adjacent rail");
             Check(Native.WaitForOverflow(true,true,true,new Rectangle(2285,0,275,1440),new Rectangle(2274,1057,194,194)),"Overflow / right edge");
-            Check(assembly.GetType("WindowShelf.ShelfStartup")==null&&assembly.GetType("WindowShelf.SideTests")==null,"Stable / scheduler and interactive fixture classes absent");
+            Check(assembly.GetType("WindowShelf.ShelfStartup")!=null&&assembly.GetType("WindowShelf.SideTests")==null,"Stable / sign-in settings present and interactive fixture absent");
             Check(ShelfPolicy.Data("fixture")==Path.Combine("fixture","WindowShelf")&&ShelfPolicy.Instance.EndsWith("WindowShelfPrototype"),"Stable / dedicated data and mutex");
             Groups();Search();Pages();Settings();Shell();Deck();Modes();Navigation();
             ReadingLayout();Performance();DockedControls();

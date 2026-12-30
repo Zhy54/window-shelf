@@ -9,7 +9,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml.Media;
 using WinUIEx;
 using Windows.Graphics;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace WindowShelf;
 public sealed partial class Shell : WindowEx {
@@ -203,13 +203,13 @@ public sealed partial class Shell : WindowEx {
         }finally{dialog=false;}
     }
     async Task<string> Pick(params string[] ext) {
-        var picker=new FileOpenPicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var picker=new FileOpenPicker(AppWindow.Id);
         foreach(string e in ext)picker.FileTypeFilter.Add(e);
         return (await picker.PickSingleFileAsync())?.Path;
     }
     internal void Update(Client owner,Packet packet) {
         channel=owner;
+        if(packet.Kind=="startup"){StartupResult(packet);return;}
         if(packet.Kind=="conflict"){conflict=true;Message(T("settingsConflict"));return;}
         if(packet.Kind is not ("show" or "delete" or "groups" or "changed")||lastList&&packet.Kind=="groups"){
             busy=false;lastList=false;

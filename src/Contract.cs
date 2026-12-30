@@ -16,14 +16,14 @@ public sealed class GroupItem {
 public sealed class Request {
     public string Action="",Key="",Value="",Assign="",Path="";
     public int Revision,Groups;
-    public bool Flag;
+    public bool Flag,StartEnabled,StartHighest;
     public AppSettings Data;
     public GroupItem Item;
 }
 public sealed class Packet {
     public string SettingsFolder="",Kind="",Error="",Key,Assign="",Value="";
     public int Revision,Groups;
-    public bool Pinned;
+    public bool Pinned,StartEnabled,StartHighest,StartKnown,Elevated;
     public AppSettings Data;
     public Dictionary<string,string> Labels,Languages;
     public MonitorItem[] Monitors;

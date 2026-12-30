@@ -29,6 +29,6 @@ $index=Get-Content -LiteralPath $dump -Raw
 foreach($entry in 'App.xbf','Shell.xbf','SettingsCard.xbf','SettingsExpander.xbf','Generic.xbf'){
     if(!$index.Contains($entry)){throw "Missing resource $entry"}
 }
-foreach($file in 'ShelfSettings.exe','ShelfSettings.dll','ShelfSettings.pri','WindowShelf.ico','Microsoft.UI.Xaml.dll','coreclr.dll','CommunityToolkit.WinUI.Controls.SettingsControls.dll'){
+foreach($file in 'ShelfSettings.exe','ShelfSettings.dll','ShelfSettings.pri','WindowShelf.ico','WindowShelf.svg','Microsoft.UI.Xaml.dll','coreclr.dll','CommunityToolkit.WinUI.Controls.SettingsControls.dll'){
     if(!(Test-Path -LiteralPath (Join-Path $OutputDirectory $file))){throw "Missing $file"}
 }

@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.Storage.Pickers;
+using Microsoft.Windows.Storage.Pickers;
 
 namespace WindowShelf;
 public sealed partial class Shell {
@@ -38,9 +38,7 @@ public sealed partial class Shell {
         dialog=true;
         try{
             // A folder picker never creates or truncates the user's selected settings.json.
-            var picker=new FolderPicker();
-            WinRT.Interop.InitializeWithWindow.Initialize(picker,WinRT.Interop.WindowNative.GetWindowHandle(this));
-            picker.FileTypeFilter.Add("*");
+            var picker=new FolderPicker(AppWindow.Id);
             var folder=await picker.PickSingleFolderAsync();
             if(folder==null)return;
             if(string.IsNullOrWhiteSpace(folder.Path)||Path.TrimEndingDirectorySeparator(folder.Path)

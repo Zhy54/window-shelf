@@ -43,8 +43,13 @@ internal sealed class SettingsLink {
                 if(input.ReadLine()!="ShelfSettings.ready")throw new IOException(L.T("editLost"));
                 while(true){
                     var text=input.ReadLine();if(text==null)break;
-                    dispatch(delegate {
-                        if(!IsDisposed)Post(service.Receive(service.Json.Deserialize<Request>(text)));
+                    var request=service.Json.Deserialize<Request>(text);
+                    if(request.Action=="readStartup"||request.Action=="saveStartup"){
+                        // Task Scheduler and the consent dialog must never block the shelf UI.
+                        var result=ShelfStartup.Handle(request);
+                        dispatch(delegate {if(!IsDisposed)Post(result);});
+                    } else dispatch(delegate {
+                        if(!IsDisposed)Post(service.Receive(request));
                     });
                 }
             });
@@ -80,7 +85,7 @@ partial class ShelfForm {
                     ()=>allWindows.Select(GroupRules.Application).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s=>s).ToArray());
                 service.PersistGroups=next=>LocalFile.Save(statePath,File.Exists(statePath)?File.ReadAllText(statePath):null,
                     service.Json.Serialize(next));
-                service.OpenLanguages=()=>Process.Start(new ProcessStartInfo(L.PrepareDirectory(folder)){UseShellExecute=true});
+                service.OpenLanguages=()=>DesktopShell.OpenDocument(L.PrepareDirectory(folder));
                 settingsForm=new SettingsLink(service,act=>BeginInvoke(act),err=>{
                     if(err!=null&&!IsDisposed)MessageBox.Show(L.T("openSettingsError")+err.Message,ShelfPolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Error);
                 });

@@ -6,8 +6,9 @@
 - Keep edits while switching settings pages. Export saved settings or a draft, and handle external changes before applying.
 - Reduce repeated layout work and keep the icon column steady while the tray opens or closes.
 - Pair with [DeckZ 1.0.2.4](https://github.com/Zhy54/DeckZ/releases/tag/v1.0.2.4). Left-click Start for Home and right-click for the enabled Win+X tab. If that tab is disabled, the Windows menu remains available.
+- Restore the sign-in and administrator options under **Desktop → Startup & Permissions** and the **Ctrl+Alt+F12** pause shortcut. The About page uses the original vector icon and shows just the version number.
 
-**Upgrade** · Back up `%LOCALAPPDATA%\WindowShelf`, exit the old instance from the tray and extract `WindowShelf-v1.1.4-win-x64.zip` with its `Settings` and `Notices` folders. Run `WindowShelf.exe` as a standard user. Check any login task and DeckZ path. Beta profiles remain separate. Use the tray icon to pause or resume. This version does not register Ctrl+Alt+F12.
+**Upgrade** · Back up `%LOCALAPPDATA%\WindowShelf` and exit Window Shelf from the tray. Extract the full ZIP, including `Settings` and `Notices`, into the installation folder. If you have an earlier 1.1.4 package, replace it with this build. Check the sign-in options in **Settings → Desktop** and the path to DeckZ. Beta profiles remain separate.
 
 ## v1.1.3 · 2026-12-26
 

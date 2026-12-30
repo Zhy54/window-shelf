@@ -164,7 +164,7 @@ public sealed partial class Shell {
         Add(stack,Surface(panel));
         Section(stack,"moreOptions");
         Toggle(stack,"coexist",cfg.SearchCoexist,v=>cfg.SearchCoexist=v,"searchHelp","\uE721");
-        Add(stack,Note(T("startupNotice")));
+        StartupPanel(stack);
         return stack;
     }
     StackPanel About(){
@@ -175,7 +175,7 @@ public sealed partial class Shell {
         brand.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto});
         brand.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)});
         var logo=new Image{Width=32,Height=32,VerticalAlignment=VerticalAlignment.Center,
-            Source=new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///WindowShelf.ico")){DecodePixelWidth=32}};
+            Source=new Microsoft.UI.Xaml.Media.Imaging.SvgImageSource(new Uri("ms-appx:///WindowShelf.svg"))};
         var name=Txt("Window Shelf",28);
         Grid.SetColumn(name,1);name.FontWeight=Microsoft.UI.Text.FontWeights.Bold;
         Add(brand,logo);Add(brand,name);Add(about,brand);
@@ -209,7 +209,7 @@ public sealed partial class Shell {
             Grid.SetRow(label,n);Grid.SetRow(item,n);Grid.SetColumn(item,1);
             Add(details,label);Add(details,item);
         }
-        Row("aboutVersion",VersionLabel.Text+"  ·  "+T("shelfVersion"));
+        Row("aboutVersion",VersionLabel.Text);
         Row("aboutAuthor","Zhy54");
         Row("aboutRepo","github.com/Zhy54/window-shelf","https://github.com/Zhy54/window-shelf");
         Row("license","MIT");
@@ -217,7 +217,7 @@ public sealed partial class Shell {
         var card=Surface(about);
         card.Padding=new Thickness(14);card.CornerRadius=new CornerRadius(6);
         card.Margin=new Thickness(0,4,0,0);
-        Add(stack,card);Add(stack,Note(T("startupNotice")));Section(stack,"license");
+        Add(stack,card);Section(stack,"license");
         using var reader=new System.IO.StreamReader(typeof(Shell).Assembly.GetManifestResourceStream("WindowShelf.LICENSE"));
         var license=Txt(reader.ReadToEnd(),15);license.IsTextSelectionEnabled=true;
         Add(stack,Surface(license));return stack;

@@ -10,7 +10,7 @@ public partial class App:Application {
     protected override void OnLaunched(LaunchActivatedEventArgs args) {
         var argv=Environment.GetCommandLineArgs();
         using var user=WindowsIdentity.GetCurrent();
-        if(argv.Length!=2||user.IsSystem||new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator)){Exit();return;}
+        if(argv.Length!=2||user.IsSystem||!Environment.UserInteractive){Exit();return;}
         // Decode the initial pipe state while WinUI constructs the hidden shell.
         try{client=new Client(argv[1]);}catch{Exit();return;}
         var loading=System.Threading.Tasks.Task.Run(async ()=>{

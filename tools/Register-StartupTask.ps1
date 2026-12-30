@@ -1,6 +1,7 @@
 param(
     [string]$ExecutablePath = (Join-Path (Split-Path $PSScriptRoot -Parent) 'WindowShelf.exe'),
     [ValidateRange(1,3600)][int]$DelaySeconds = 30,
+    [switch]$Highest,
     [string]$TaskName = 'WindowShelf'
 )
 $ErrorActionPreference = 'Stop'
@@ -17,7 +18,8 @@ if ($existing) {
 $action = New-ScheduledTaskAction -Execute $resolved -WorkingDirectory (Split-Path $resolved -Parent)
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $trigger.Delay = 'PT' + $DelaySeconds + 'S'
-$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$level = if ($Highest -or ($existing -and $existing.Principal.RunLevel -eq 'Highest')) { 'Highest' } else { 'Limited' }
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel $level
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
 Register-ScheduledTask -TaskName $TaskName -TaskPath '\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Window Shelf: start after interactive sign-in; no boot trigger and no Startup-folder entry.' -Force | Out-Null
 $task = Get-ScheduledTask -TaskName $TaskName -TaskPath '\'

@@ -96,9 +96,9 @@ internal sealed class SettingsService {
             case "help":case "folder":
                 var help=HelpFile(folder);
                 var path=r.Action=="folder"?folder:help;
-                try{System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path){UseShellExecute=true});}
+                try{DesktopShell.OpenDocument(path);}
                 catch(System.ComponentModel.Win32Exception){
-                    if(r.Action!="help")throw;
+                    if(r.Action!="help"||!ShelfPolicy.Standard())throw;
                     System.Diagnostics.Process.Start(Path.Combine(Environment.SystemDirectory,"notepad.exe"),"\""+help+"\"");
                 }
                 return new Packet{Kind="done"};

@@ -18,9 +18,9 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 
 ## 开始使用
 
-1. 在 Windows 11 x64 上下载 [运行包](https://github.com/Zhy54/window-shelf/releases/download/v1.1.4/WindowShelf-v1.1.4-win-x64.zip)。退出旧版，完整解压，保留 `Settings` 文件夹。以普通权限运行 `WindowShelf.exe`。程序未签名，需要 .NET Framework 4.8。设置窗口所需的 .NET 和 Windows App SDK 运行文件已随包提供。
+1. 在 Windows 11 x64 上下载 [运行包](https://github.com/Zhy54/window-shelf/releases/download/v1.1.4/WindowShelf-v1.1.4-win-x64.zip)。退出旧版，完整解压，保留 `Settings` 文件夹。运行 `WindowShelf.exe`。程序未签名，需要 .NET Framework 4.8。设置窗口所需的 .NET 和 Windows App SDK 运行文件已随包提供。
 2. 侧栏可独立靠左或靠右，也能覆盖同侧竖向任务栏的应用区。横向任务栏无需调整，无需安装 Windhawk。点「⋯ → 设置」或右键托盘图标进入设置。
-3. 单击托盘图标可暂停或恢复侧栏，右键可打开菜单或退出。1.1.4 不注册全局暂停快捷键。普通权限下控制管理员窗口可能受限。
+3. 单击托盘图标或按 **Ctrl+Alt+F12** 暂停或恢复侧栏。若快捷键已被占用，可使用托盘菜单。右键单击托盘图标可打开菜单或退出。
 
 ## 选择展开方式和查找窗口
 
@@ -66,7 +66,9 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 
 ## 登录启动与构建
 
-登录启动可选。升级时检查任务计划程序中的 WindowShelf，确认路径指向新程序并取消最高权限。[源码中的登录脚本](tools/Register-StartupTask.ps1)配合 `-ExecutablePath` 指定外层 `WindowShelf.exe`，默认在登录 30 秒后启动，[取消登录启动脚本](tools/Unregister-StartupTask.ps1)可移除任务。
+在「设置 → 桌面入口 → 启动与权限」开启「登录 Windows 后启动」。需要操作管理员窗口时，勾选「启动时使用管理员权限」，点「应用启动设置」，按 Windows 提示确认。默认在登录 30 秒后启动。新权限在下次登录时生效。若要立即使用，从托盘退出后以管理员身份运行 Window Shelf。DeckZ 仍以普通权限打开。
+
+也可使用[登录脚本](tools/Register-StartupTask.ps1)，指定 `-ExecutablePath` 指向外层 `WindowShelf.exe`。如需最高权限，在管理员终端使用 `-Highest`。[取消登录启动脚本](tools/Unregister-StartupTask.ps1)可移除任务。
 
 在 Windows x64 上使用 .NET 8 SDK 和 .NET Framework 4.8，运行 `.\build-all.ps1`。主程序和设置组件均输出到 `bin`。可运行 `.\tests\check.ps1`、`.\tests\measure.ps1` 和 `.\tests\pipe.ps1 -DotNet dotnet` 进行无界面检查。
 

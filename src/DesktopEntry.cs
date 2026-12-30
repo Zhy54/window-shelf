@@ -67,11 +67,24 @@ static class DesktopEntry {
         try{return Accepted(launch(info));}catch{return false;}
     }
     internal static int? Launch(ProcessStartInfo info) {
+        if(!ShelfPolicy.Standard())return 1;
         using(var process=Process.Start(info)) {
             if(process==null)return 1;
             try{return process.WaitForExit(8000)?(int?)process.ExitCode:null;}
             catch {return null;} // a process was created; do not send a second request on lost acknowledgement
         }
+    }
+    internal static int FromDesktop(bool right) {
+        if(!ShelfPolicy.Standard())return 2;
+        var folder=ShelfPolicy.Data(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+        if(!Dispatch(AppSettings.Load(folder,false),right,true,Launch))
+            return Native.SendWindowsShortcut(right?(ushort)Keys.X:(ushort)0)?0:1;
+        return 0;
+    }
+    internal static bool Open(AppSettings settings,bool right,bool standard,Func<bool,bool> relay) {
+        if(standard)return Dispatch(settings,right,true,Launch);
+        if(!settings.DeckEnabled(right))return false;
+        return relay(right);
     }
     internal static string Tooltip(AppSettings settings) {
         return L.T(settings.DeckEnabled(false)?"deckLeft":"nativeLeft")+" · "+
@@ -83,7 +96,7 @@ partial class ShelfForm {
         if(testMode)return;
         if(settings.DeckEnabled(right)) {
             var current=settings;
-            bool sent=await System.Threading.Tasks.Task.Run(()=>DesktopEntry.Dispatch(current,right,ShelfPolicy.Standard(),DesktopEntry.Launch));
+            bool sent=await System.Threading.Tasks.Task.Run(()=>DesktopEntry.Open(current,right,ShelfPolicy.Standard(),DesktopShell.StartDeck));
             if(sent||IsDisposed||Disposing||paused)return;
         }
         OpenShellShortcut(right?(ushort)Keys.X:(ushort)0);

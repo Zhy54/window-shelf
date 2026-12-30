@@ -42,6 +42,7 @@
     <PackageReference Include="WinUIEx" Version="2.9.0" />
     <Compile Include="..\src\Contract.cs;..\src\AppSettings.cs;..\src\DisplayOptions.cs;..\src\ShelfThemes.cs" />
     <EmbeddedResource Include="..\LICENSE" LogicalName="WindowShelf.LICENSE" />
+    <Content Include="..\docs\images\WindowShelf.svg" Link="WindowShelf.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\src\WindowShelf.ico" Link="WindowShelf.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
