@@ -14,13 +14,13 @@ Type **trip** in the bottom bar to search every screen. The results include **Tr
 
 These examples use sample titles and letter icons. On your desktop, Window Shelf uses the applications’ own icons.
 
-We recommend pairing Window Shelf with [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ) to launch apps from Home with a left-click on Start, open the enabled Win+X tab with a right-click and switch between running windows on the shelf.
+We recommend pairing Window Shelf with [DeckZ 1.0.2.4](https://github.com/Zhy54/DeckZ) to launch apps from Home with a left-click on Start, open the enabled Win+X tab with a right-click and switch between running windows on the shelf.
 
 ## Get started
 
-1. On Windows 11 x64, download the [runtime ZIP](https://github.com/Zhy54/window-shelf/releases/download/v1.1.3/WindowShelf-v1.1.3-win-x64.zip). Exit the old version, extract everything and keep the `Settings` folder. Run `WindowShelf.exe` as a standard user. The unsigned app requires .NET Framework 4.8. The settings window includes its .NET and Windows App SDK runtimes.
+1. On Windows 11 x64, download the [runtime ZIP](https://github.com/Zhy54/window-shelf/releases/download/v1.1.4/WindowShelf-v1.1.4-win-x64.zip). Exit the old version, extract everything and keep the `Settings` folder. Run `WindowShelf.exe` as a standard user. The unsigned app requires .NET Framework 4.8. The settings window includes its .NET and Windows App SDK runtimes.
 2. Dock the rail on either edge or over the app area of a vertical taskbar on that side. Horizontal taskbars work too. Windhawk is optional. Choose **⋯ → Settings** or right-click the tray icon.
-3. Click the tray icon or press **Ctrl+Alt+F12** to pause or resume. Use the tray menu if the shortcut is busy. Windows can limit control of elevated apps.
+3. Click the tray icon to pause or resume. Right-click it for the menu or to exit. Version 1.1.4 does not register a global pause shortcut. Windows can limit control of elevated apps.
 
 ## Browse and find windows
 
@@ -36,6 +36,7 @@ We recommend pairing Window Shelf with [DeckZ 1.0.2.3](https://github.com/Zhy54/
 | Left-click a window | Activate it, restore it if minimized, or minimize it if already in front. |
 | Double-click the same row / middle-click | Minimize / maximize. |
 | Point at a window and click **×** | Request a normal close. The app can ask to save or hide in its tray. **Edge close buttons on hover** brings the target to the outer edge in compact mode. |
+| Point at a group heading and click **×** | Request closure of all members, including those on other pages, whether folded or expanded. Move off × before releasing to cancel. A member’s × closes only that window. |
 | Right-click a group | Rename it, expand or fold it, or request closure of all its windows. Check the count before closing the group. |
 | Drag | Move an application in the list or reorder windows within the same group. |
 | Right-click → Rename | Give the row a local alias. Enter saves, Esc cancels, and clearing the name restores the live title. The underlying file and window title stay unchanged. |
@@ -61,11 +62,11 @@ Start opens Windows Start by default. Right-click for the Windows Win+X menu. In
 
 - Choose English, Simplified Chinese or a [language pack](localization/README.md). Adjust fonts, icons, widths, hover timing and colors. Create, copy, rename and delete themes. Switch manually, follow the Windows app or system mode, or set a schedule.
 - **Apply changes** saves the draft across pages. Save groups separately. Reload discards pending edits. Back up `%LOCALAPPDATA%\WindowShelf` before upgrading.
-- **Settings File** lets you edit, import and export JSON. Read the [settings guide](src/settinghelp.md) or ask an AI for just the fields to change. Try `{"ExpandedWidth":360}` in **Paste changes**, review and apply. Per-display overrides take precedence. Exports exclude groups and local tasks. Check paths before sharing.
+- **Settings File** lets you edit, import and export JSON. Read the [settings guide](src/settinghelp.md) or ask an AI for just the fields to change. Try `{"ExpandedWidth":360}` in **Paste changes**, review and apply. Per-display overrides take precedence. Export saves the last applied settings by default. Choose Export draft to include pending edits. Both exclude groups and local tasks. Check paths before sharing.
 
 ## Startup and building from source
 
-Login startup is optional. Check the WindowShelf task after upgrading, update its path and clear highest privileges. The included `tools/Register-StartupTask.ps1` starts the app 30 seconds after sign-in by default. Use `tools/Unregister-StartupTask.ps1` to remove the task.
+Login startup is optional. Check the WindowShelf task after upgrading, update its path and clear highest privileges. The [registration script](tools/Register-StartupTask.ps1) in the source archive accepts `-ExecutablePath` pointing to `WindowShelf.exe`. The default delay is 30 seconds after sign-in. Use the [unregistration script](tools/Unregister-StartupTask.ps1) to remove the task.
 
 Run `.\build-all.ps1` on Windows x64 with .NET 8 SDK and .NET Framework 4.8. Both components go into `bin`. Run `.\tests\check.ps1`, `.\tests\measure.ps1` and `.\tests\pipe.ps1 -DotNet dotnet` for headless checks.
 

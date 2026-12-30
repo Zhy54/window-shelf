@@ -11,10 +11,10 @@ using System.Windows.Forms;
 namespace WindowShelf {
 static class LocalFile {
     public static void Save(string file,string expected,string value) {
-        if((File.Exists(file)?File.ReadAllText(file):null)!=expected)throw new IOException(L.T("settingsConflict"));
         var temp=file+"."+Guid.NewGuid().ToString("N")+".tmp";
         try {
             File.WriteAllText(temp,value,new UTF8Encoding(false));
+            if((File.Exists(file)?File.ReadAllText(file):null)!=expected)throw new IOException(L.T("settingsConflict"));
             if(expected==null)File.Move(temp,file);
             else File.Replace(temp,file,null);
         } finally {if(File.Exists(temp))File.Delete(temp);}
@@ -60,23 +60,39 @@ partial class ShelfForm {
     Rectangle reservedSlot;
     TraySpace space;
     TaskBook tasks;
-    void HideSpace(){if(space!=null&&space.Visible)space.Hide();}
-    internal static Rectangle Gap(Rectangle shelf,Rectangle rail,Rectangle slot,bool right) {
-        if(slot.IsEmpty || shelf.Width<=rail.Width || rail.Bottom<=shelf.Bottom)return Rectangle.Empty;
-        var gap=Rectangle.FromLTRB(right?shelf.Left:rail.Right,shelf.Bottom,right?rail.Left:shelf.Right,rail.Bottom);
-        return Rectangle.Intersect(gap,slot);
+    readonly TrayLayoutGuide trayGuide=new TrayLayoutGuide();
+    TrayLayout trayLayout;
+    void HideSpace(){if(space!=null)space.Hide();}
+    // Keep this HWND and its search editor still. Only the rail's cutout
+    // changes when a notification icon appears or disappears.
+    void PlaceBody(int width) {
+        int top=taskRect.Top+S(settings.TopInset);
+        int bottom=trayRect.Top-(cover?S(3):0);
+        var rect=new Rectangle(RightEdge?anchor-width:anchor,top,width,taskRect.Bottom-top);
+        var next=trayGuide.Arrange(rect,taskRect,cover&&Reserves&&Pinned?reservedSlot:Rectangle.Empty,
+            RightEdge,bottom,settings.TrayContent,scale,headerHeight+rowHeight);
+        if(!next.Docked)rect.Height=bottom-top;
+        bool changed=Bounds!=rect||!trayLayout.SameContent(next);
+        trayLayout=next;
+        if(Bounds!=rect)Bounds=rect;
+        if(changed){BuildRows();PlaceEditor();Invalidate();}
+        ApplyShelfClip();
+        UpdateSpace();
     }
     void UpdateSpace(){
-        var gap=cover&&Reserves&&Pinned?Gap(Bounds,taskRect,reservedSlot,RightEdge):Rectangle.Empty;
-        if(gap.Width<=0||gap.Height<=0){HideSpace();return;}
-        if(space==null||space.IsDisposed)space=new TraySpace();
+        var area=trayLayout.Widget;
+        if(area.IsEmpty){HideSpace();return;}
+        if(space==null||space.IsDisposed) {
+            space=new TraySpace();
+            Controls.Add(space);
+        }
         if(settings.TrayContent==2&&Host.tasks==null)Host.tasks=new TaskBook(Path.GetDirectoryName(statePath));
-        space.Configure(gap,settings.TrayContent,scale,palette,Host.tasks);
-        trayClip.Apply(space,Host.flyoutBounds,Rectangle.Empty,Rectangle.Empty,Host.searchPanel);
-        if(!space.Visible)space.Show(this);
+        space.Configure(area,settings.TrayContent,scale,palette,Host.tasks);
+        if(!space.Visible)space.Show();
     }
 }
-sealed class TraySpace : Form {
+// A child shares the shelf's OneDrive, Windows Search and tray exclusions.
+sealed class TraySpace : Control {
     int mode,scroll;
     DateTime today=DateTime.Today;
     internal DateTime month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);
@@ -86,15 +102,15 @@ sealed class TraySpace : Form {
     Font normal,strong;
     readonly ToolTip help=new ToolTip();
     public TraySpace() {
-        AutoScaleMode=AutoScaleMode.None;ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
-        StartPosition=FormStartPosition.Manual;TopMost=true;DoubleBuffered=true;ResizeRedraw=true;
+        SetStyle(ControlStyles.Selectable,false);
+        TabStop=false;DoubleBuffered=true;ResizeRedraw=true;
         MouseWheel+=delegate(object sender,MouseEventArgs e){
             if(Tasks)ScrollBy(-Math.Sign(e.Delta));
             if(Calendar)Jump(-Math.Sign(e.Delta));
+            var handled=e as HandledMouseEventArgs;
+            if(handled!=null)handled.Handled=true;
         };
     }
-    protected override bool ShowWithoutActivation {get{return true;}}
-    protected override CreateParams CreateParams {get{var c=base.CreateParams;c.ExStyle|=0x80;return c;}}
     protected override void WndProc(ref Message m){
         if(m.Msg==0x21){m.Result=new IntPtr(3);return;}
         base.WndProc(ref m);
@@ -148,20 +164,23 @@ sealed class TraySpace : Form {
         LabelAt(g,"‹",new Rectangle(0,0,side,Line),true,Accent);
         LabelAt(g,"›",new Rectangle(Width-side,0,side,Line),true,Accent);
         LabelAt(g,month.ToString(L.T("localMonth"),CultureInfo.InvariantCulture),new Rectangle(side,0,Width-2*side,Line),true,Ink);
-        int cell=Math.Min(S(31),(Height-Line)/7);
         var days=L.T("localWeek").Split(' ');
         int offset=((int)month.DayOfWeek+6)%7;
+        int count=DateTime.DaysInMonth(month.Year,month.Month);
+        int weeks=(offset+count+6)/7;
+        int grid=Height-Line-S(6),cell=grid/(weeks+1);
         for(int col=0;col<7;col++) {
             int x=col*Width/7,w=(col+1)*Width/7-x;
             LabelAt(g,days.Length==7?days[col]:"MTWTFSS"[col].ToString(),new Rectangle(x,Line,w,cell),true,Accent);
-            for(int row=0;row<6;row++) {
+            for(int row=0;row<weeks;row++) {
                 int number=row*7+col-offset+1;
-                if(number<1||number>DateTime.DaysInMonth(month.Year,month.Month))continue;
-                var box=new Rectangle(x,Line+cell*(row+1),w,cell);
+                if(number<1||number>count)continue;
+                int y=Line+grid*(row+1)/(weeks+1);
+                var box=new Rectangle(x,y,w,Line+grid*(row+2)/(weeks+1)-y);
                 bool current=month.AddDays(number-1)==today;
                 if(current)using(var brush=new SolidBrush(Accent)){
-                    int d=Math.Min(w,cell)-S(1);
-                    g.FillEllipse(brush,box.X+(w-d)/2,box.Y+(cell-d)/2,d,d);
+                    int d=Math.Min(w,box.Height)-S(1);
+                    g.FillEllipse(brush,box.X+(w-d)/2,box.Y+(box.Height-d)/2,d,d);
                 }
                 LabelAt(g,number.ToString(),box,current,current?(Accent.GetBrightness()>.6?Color.Black:Color.White):Ink);
             }

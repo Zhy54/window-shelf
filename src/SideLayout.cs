@@ -16,12 +16,13 @@ partial class ShelfForm {
     int TextLeft { get { return RightEdge ? 0 : IconRailWidth(); } }
     int TextRight { get { return RightEdge ? RailX : Width; } }
     int OpenRows;
-    string pressedClose,readingGroup;
+    ShelfRow pressedClose;
+    string readingGroup;
     Rectangle pressedCloseBounds;
     Rectangle strip;
     bool resizingStrip;
     string ReadingTitle(ShelfRow r) {
-        if(r.Header)return Model.GroupLabel(r.Group)+(settings.ShowGroupCount?"  ("+Model.Children(r.Group).Count+")":"");
+        if(r.Header)return Model.GroupLabel(r.Group)+(settings.ShowGroupCount?"  ("+r.Members.Count+")":"");
         var w=r.Window;
         return String.IsNullOrEmpty(w.Alias)||w.Alias==w.Title?w.Title:w.Label+"  ·  "+w.Title;
     }
@@ -82,7 +83,7 @@ partial class ShelfForm {
         return at>=0&&CloseRect(rows[at]).Contains(point);
     }
     Rectangle RailClose(ShelfRow row) {
-        if(!settings.EdgeClose||Pinned||row.Child||row.Header)return Rectangle.Empty;
+        if(!settings.EdgeClose||Pinned||row.Child)return Rectangle.Empty;
         int width=Math.Min(S(22),Math.Max(0,(IconRailWidth()-S(settings.IconSize))/2));
         if(width<S(10))return Rectangle.Empty;
         return new Rectangle(RightEdge?Width-width:0,row.Bounds.Top,width,rowHeight);
@@ -93,11 +94,10 @@ partial class ShelfForm {
     bool CustomNarrow {get{return Reading||CompactOnly&&Narrow;}}
     ReadingGeometry NarrowRow(ShelfRow row) {
         return ReadingGeometry.Arrange(Width,IconRailWidth(),RightEdge,Reading&&InStrip(row),
-            Reading?settings.ReadingClosePosition:settings.CompactClosePosition,row.Header,row.Bounds.Top,
+            Reading?settings.ReadingClosePosition:settings.CompactClosePosition,row.Bounds.Top,
             rowHeight,S(settings.IconSize),S(settings.CloseButtonWidth),Track.Width,scale);
     }
     Rectangle CloseRect(ShelfRow row) {
-        if(row.Header)return Rectangle.Empty;
         if(CustomNarrow)return NarrowRow(row).Close;
         if(AtRailClose(row))return RailClose(row);
         if(Narrow&&!InStrip(row))return Rectangle.Empty;
@@ -130,17 +130,18 @@ partial class ShelfForm {
         return new Rectangle(x,r.Bounds.Top+(rowHeight-size)/2,size,size);
     }
     int LabelX(ShelfRow r) {
-        if(RightEdge)return r.Header||AtRailClose(r)?S(8):S(settings.CloseButtonWidth+5);
+        if(RightEdge)return AtRailClose(r)?S(8):S(settings.CloseButtonWidth+5);
         return DetailRow(r)?IconRect(r).Right+S(5):IconRailWidth()+S(r.Header?17:8);
     }
     int LabelEnd(ShelfRow r) {
         if(RightEdge)return DetailRow(r)?IconRect(r).Left-S(5):TextRight-S(r.Header?17:6);
-        return Width-S(r.Header||AtRailClose(r)?8:settings.CloseButtonWidth+5);
+        return Width-S(AtRailClose(r)?8:settings.CloseButtonWidth+5);
     }
     void GroupMark(Graphics g,ShelfRow row) {
+        if(!row.Inline&&!row.Child)return;
         var color=C(palette.GroupLine,"#507BA4");
         if(row.Inline) {
-            bool last=row.Child && Model.Children(row.Group).Last()==row.Window;
+            bool last=row.Child && row.Members[row.Members.Count-1]==row.Window;
             int x=RightEdge?Width-S(10):S(10);
             int mid=row.Bounds.Top+rowHeight/2;
             using(var tint=new SolidBrush(Color.FromArgb(row.Header?58:25,color)))
@@ -160,9 +161,11 @@ partial class ShelfForm {
     }
     string GroupTip(string group) {
         var label=Model.GroupLabel(group);
-        if(!settings.ShowGroupCount)return label;
         var members=Model.Children(group);
-        return label+L.F("groupCount",members.Count,members.Count(w=>w.Secondary));
+        if(settings.ShowGroupCount) {
+            label+=L.F("groupCount",members.Count,members.Count(w=>w.Secondary));
+        }
+        return label+"\n× "+L.F("closeGroup",members.Count);
     }
     void PaintGroupCue(Graphics g,ShelfRow row) {
         if(settings.GroupIndicator==0)return;
@@ -184,6 +187,12 @@ partial class ShelfForm {
         int w=Math.Max(S(18),TextRenderer.MeasureText(count.ToString(),small).Width+S(2));
         var icon=IconRect(row);
         int x=RightEdge?Math.Max(RailX,icon.Left-w+S(2)):Math.Min(RailX+IconRailWidth()-w,icon.Right-S(2));
+        // Keep the count on the icon side of a compact close target.
+        var close=CloseRect(row);
+        if(!close.IsEmpty) {
+            if(close.Left>=icon.Right)x=Math.Min(x,close.Left-w);
+            else if(close.Right<=icon.Left)x=Math.Max(x,close.Right);
+        }
         var box=new Rectangle(x,row.Bounds.Top+S(2),w,S(18));
         using(var brush=new SolidBrush(color))g.FillEllipse(brush,box);
         TextRenderer.DrawText(g,count.ToString(),small,box,color.GetBrightness()>.58?Color.Black:Color.White,

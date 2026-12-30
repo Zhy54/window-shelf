@@ -2,7 +2,7 @@
 
 [返回说明](../README.zh-CN.md)
 
-编辑[数据目录](../README.zh-CN.md#登录启动升级与数据)中的 `settings.json`，保存后选择「⋯ → 设置文件 → 重新加载 JSON」。尺寸按 DPI 缩放，时间单位为毫秒。参见[示例配置](../settings.example.json)。
+编辑[数据目录](../README.zh-CN.md#外观主题与设置文件)中的 `settings.json`，保存后选择「⋯ → 设置文件 → 重新加载 JSON」。尺寸按 DPI 缩放，时间单位为毫秒。参见[示例配置](../settings.example.json)。
 
 | 参数 | 默认值 | 有效范围 | 说明 |
 |---|---|---|---|

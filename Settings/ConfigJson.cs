@@ -1,5 +1,7 @@
 using System;
 using System.Linq;
+using System.IO;
+using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.Json;
@@ -15,6 +17,39 @@ internal static class ConfigJson {
         Encoder=System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
     internal static string Export(AppSettings current)=>JsonSerializer.Serialize(current,Format);
+    internal static async Task<string> ExportCopyAsync(string folder,AppSettings saved,AppSettings draft,bool includeDraft){
+        var text=Export(includeDraft?draft:saved);
+        string kind=includeDraft?"draft":"settings";
+        var stem=Path.Combine(folder,$"WindowShelf-{kind}-{DateTime.Now:yyyyMMdd-HHmmss}");
+        string temp=stem+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try{
+            await File.WriteAllTextAsync(temp,text,new UTF8Encoding(false));
+            for(int n=0;;n++){
+                var dest=stem+(n==0?"":"-"+n)+".json";
+                try{File.Move(temp,dest);return dest;}
+                catch(IOException) when(n<999&&File.Exists(dest)){ }
+            }
+        }finally{if(File.Exists(temp))File.Delete(temp);}
+    }
+    internal static string Snapshot(AppSettings current)=>JsonSerializer.Serialize(current,Client.Json);
+    // The shelf can pin a screen or change group display while settings are open.
+    // Check all overlaps before touching the draft, including the return mode for unpinning.
+    internal static bool MergeSide(AppSettings before,AppSettings draft,AppSettings latest){
+        bool group=before.GroupMode!=latest.GroupMode;
+        if(group&&draft.GroupMode!=before.GroupMode&&draft.GroupMode!=latest.GroupMode)return false;
+        static bool Same(DisplayOptions a,DisplayOptions b)=>a.Layout==b.Layout&&a.BeforePin==b.BeforePin;
+        var changes=latest.ScreenOptions.Where(p=>!Same(before.ForScreen(p.Key),p.Value)).ToArray();
+        foreach(var p in changes){
+            var local=draft.ForScreen(p.Key);
+            if(!Same(local,before.ForScreen(p.Key))&&!Same(local,p.Value))return false;
+        }
+        if(group)draft.GroupMode=latest.GroupMode;
+        foreach(var p in changes){
+            var local=draft.ForScreen(p.Key);
+            local.Layout=p.Value.Layout;local.BeforePin=p.Value.BeforePin;
+        }
+        return true;
+    }
     static void Unique(JsonElement element,string path){
         if(element.ValueKind==JsonValueKind.Array){
             int i=0;

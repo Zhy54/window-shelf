@@ -2,7 +2,7 @@
 
 [Back to README](../README.md)
 
-Edit `settings.json` in the [data directory](../README.md#startup-updates-and-local-files). Save and select **⋯ → Settings File → Reload JSON**. Sizes scale with DPI. Times are in milliseconds. See [settings.example.json](../settings.example.json).
+Edit `settings.json` in the [data directory](../README.md#appearance-themes-and-settings-files). Save and select **⋯ → Settings File → Reload JSON**. Sizes scale with DPI. Times are in milliseconds. See [settings.example.json](../settings.example.json).
 
 | Parameter | Default | Range | Meaning |
 |---|---|---|---|

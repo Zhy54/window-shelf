@@ -14,13 +14,13 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 
 图中使用示例窗口和字母图标，日常使用时显示应用自己的图标。
 
-推荐与 [DeckZ 1.0.2.3](https://github.com/Zhy54/DeckZ) 搭配使用，左键点侧栏的开始按钮打开常用应用主页，右键打开已启用的 Win+X 工具页，启动后直接在侧栏切换窗口。
+推荐与 [DeckZ 1.0.2.4](https://github.com/Zhy54/DeckZ) 搭配使用，左键点侧栏的开始按钮打开常用应用主页，右键打开已启用的 Win+X 工具页，启动后直接在侧栏切换窗口。
 
 ## 开始使用
 
-1. 在 Windows 11 x64 上下载 [运行包](https://github.com/Zhy54/window-shelf/releases/download/v1.1.3/WindowShelf-v1.1.3-win-x64.zip)。退出旧版，完整解压，保留 `Settings` 文件夹。以普通权限运行 `WindowShelf.exe`。程序未签名，需要 .NET Framework 4.8。设置窗口所需的 .NET 和 Windows App SDK 运行文件已随包提供。
+1. 在 Windows 11 x64 上下载 [运行包](https://github.com/Zhy54/window-shelf/releases/download/v1.1.4/WindowShelf-v1.1.4-win-x64.zip)。退出旧版，完整解压，保留 `Settings` 文件夹。以普通权限运行 `WindowShelf.exe`。程序未签名，需要 .NET Framework 4.8。设置窗口所需的 .NET 和 Windows App SDK 运行文件已随包提供。
 2. 侧栏可独立靠左或靠右，也能覆盖同侧竖向任务栏的应用区。横向任务栏无需调整，无需安装 Windhawk。点「⋯ → 设置」或右键托盘图标进入设置。
-3. 单击托盘图标或按 **Ctrl+Alt+F12** 暂停和恢复。快捷键被占用时可使用托盘菜单。普通权限下控制管理员窗口可能受限。
+3. 单击托盘图标可暂停或恢复侧栏，右键可打开菜单或退出。1.1.4 不注册全局暂停快捷键。普通权限下控制管理员窗口可能受限。
 
 ## 选择展开方式和查找窗口
 
@@ -36,6 +36,7 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 | 左键单击窗口 | 切换到后台窗口、还原已最小化窗口，或将当前前台窗口最小化。 |
 | 双击同一窗口行 / 中键单击 | 最小化 / 最大化。 |
 | 指向窗口后点 **×** | 发出正常关闭请求。应用可以提示保存或退到托盘。开启「悬停时关闭按钮贴边」后，窄栏模式也能在屏幕外沿操作。 |
+| 指向组标题后点 **×** | 折叠或展开时都能请求关闭整组，包括其他页的成员。按住后移出 × 再松开可取消。成员行的 × 只关闭该窗口。 |
 | 右键组标题 | 重命名、展开或折叠，也可以请求关闭整组。关闭前请留意菜单里的窗口数。 |
 | 拖动 | 调整应用顺序，或在同一组内调整窗口顺序。 |
 | 右键重命名 | 为侧栏条目设置别名。Enter 保存，Esc 取消，清空后恢复实时标题。原文件名和实际窗口标题保持不变。 |
@@ -61,11 +62,11 @@ Window Shelf 把已打开的窗口排在屏幕左侧或右侧。你可以让正�
 
 - 选择简体中文、英文或自定义[语言包](localization/README.md)，调整字体、图标、栏宽、悬停时间和颜色。主题可新建、复制、改名和删除，可手动切换、跟随 Windows 应用或系统模式，或按时间切换。
 - 「应用更改」保存各页草稿，小组另行保存。「重新载入」放弃未应用的修改。设置保存在 `%LOCALAPPDATA%\WindowShelf`。升级前可备份整个目录。
-- 「设置文件」支持编辑、导入和导出 JSON。可参考[英文指南](src/settinghelp.md)，也可请 AI 只返回要改的字段。用「粘贴修改」填入 `{"ExpandedWidth":360}`，核对后应用。逐屏设置优先。导出的草稿不包含小组和本地待办，分享前检查路径。
+- 「设置文件」支持编辑、导入和导出 JSON。可参考[英文指南](src/settinghelp.md)，也可请 AI 只返回要改的字段。用「粘贴修改」填入 `{"ExpandedWidth":360}`，核对后应用。逐屏设置优先。默认导出最近保存的设置。要保留未应用的修改，请选「导出草稿」。两种导出都不包含分组规则和本地待办，分享前检查路径。
 
 ## 登录启动与构建
 
-登录启动可选。升级时检查任务计划程序中的 WindowShelf，确认路径指向新程序并取消最高权限。随包的 `tools/Register-StartupTask.ps1` 默认在登录 30 秒后启动，`tools/Unregister-StartupTask.ps1` 可移除任务。
+登录启动可选。升级时检查任务计划程序中的 WindowShelf，确认路径指向新程序并取消最高权限。[源码中的登录脚本](tools/Register-StartupTask.ps1)配合 `-ExecutablePath` 指定外层 `WindowShelf.exe`，默认在登录 30 秒后启动，[取消登录启动脚本](tools/Unregister-StartupTask.ps1)可移除任务。
 
 在 Windows x64 上使用 .NET 8 SDK 和 .NET Framework 4.8，运行 `.\build-all.ps1`。主程序和设置组件均输出到 `bin`。可运行 `.\tests\check.ps1`、`.\tests\measure.ps1` 和 `.\tests\pipe.ps1 -DotNet dotnet` 进行无界面检查。
 

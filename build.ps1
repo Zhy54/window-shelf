@@ -15,10 +15,10 @@ $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+','/utf8
     ('/resource:' + (Join-Path $src 'languages/en.json') + ',WindowShelf.languages.en.json'),
     ('/resource:' + (Join-Path $src 'languages/zh-CN.json') + ',WindowShelf.languages.zh-CN.json'),
     ('/out:' + (Join-Path $OutputDirectory 'WindowShelf.exe')),
-    (Join-Path $src 'WindowShelf.cs'), (Join-Path $src 'AppSettings.cs'), (Join-Path $src 'ShelfLanguage.cs'),
+    (Join-Path $src 'WindowShelf.cs'), (Join-Path $src 'RefreshPolicy.cs'), (Join-Path $src 'AppSettings.cs'), (Join-Path $src 'ShelfLanguage.cs'),
     (Join-Path $src 'Browsing.cs'), (Join-Path $src 'DisplayOptions.cs'), (Join-Path $src 'Contract.cs'), (Join-Path $src 'SettingsLink.cs'), (Join-Path $src 'SettingsService.cs'),
-    (Join-Path $src 'ShelfThemes.cs'), (Join-Path $src 'DesktopEntry.cs'), (Join-Path $src 'TaskViews.cs'),
-    (Join-Path $src 'SideLayout.cs'), (Join-Path $src 'ReadingGeometry.cs'), (Join-Path $src 'SideDisplays.cs'), (Join-Path $src 'TaskGroups.cs'), (Join-Path $src 'GroupMenus.cs'), (Join-Path $src 'TaskFooter.cs'), (Join-Path $src 'TraySpace.cs'), (Join-Path $src 'TrayFlyout.cs'))
+    (Join-Path $src 'ShelfThemes.cs'), (Join-Path $src 'DesktopEntry.cs'), (Join-Path $src 'DeckZLink.cs'), (Join-Path $src 'TaskViews.cs'),
+    (Join-Path $src 'SideLayout.cs'), (Join-Path $src 'ReadingGeometry.cs'), (Join-Path $src 'SideDisplays.cs'), (Join-Path $src 'TaskGroups.cs'), (Join-Path $src 'GroupMenus.cs'), (Join-Path $src 'TaskFooter.cs'), (Join-Path $src 'TrayLayout.cs'), (Join-Path $src 'TraySpace.cs'), (Join-Path $src 'TrayFlyout.cs'))
 & $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
 Write-Output (Join-Path $OutputDirectory 'WindowShelf.exe')

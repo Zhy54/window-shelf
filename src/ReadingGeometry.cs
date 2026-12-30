@@ -24,7 +24,7 @@ internal struct ReadingGeometry {
         return downId!=null&&downId==upId&&down==up&&up.Contains(mouse);
     }
     internal static ReadingGeometry Arrange(int total,int rail,bool right,bool visibleTitle,int position,
-        bool header,int y,int height,int icon,int requestedClose,int track,float scale) {
+        int y,int height,int icon,int requestedClose,int track,float scale) {
         var row=new ReadingGeometry();
         position=PageLayout.NormalizeClose(position);
         total=Math.Max(1,total);rail=Math.Max(1,Math.Min(rail,total));
@@ -37,7 +37,7 @@ internal struct ReadingGeometry {
         int t0=right?0:rail,t1=right?origin:total;
         visibleTitle=visibleTitle&&t1>t0;
         bool outer=right?position==Right:position==Left;
-        bool inRail=!header&&(!visibleTitle||outer||t1-t0<safe+2*margin);
+        bool inRail=(!visibleTitle||outer||t1-t0<safe+2*margin);
         int iconMin=a,iconMax=b;
         if(inRail) {
             bool left=position==Left||(position==Between&&right);
@@ -60,7 +60,7 @@ internal struct ReadingGeometry {
         int x=Math.Max(iconMin,Math.Min(iconMax-size,origin+(rail-size)/2));
         row.Icon=new Rectangle(x,y+(height-size)/2,size,size);
         if(visibleTitle){
-            if(!header&&!inRail){
+            if(!inRail){
                 int width=Math.Min(requestedClose,Math.Max(safe,t1-t0-(int)Math.Round(52*scale)));
                 bool first=position==Left||(position==Between&&!right);
                 row.Close=new Rectangle(first?t0:t1-width,y,width,height);

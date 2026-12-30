@@ -11,17 +11,21 @@ public partial class App:Application {
         var argv=Environment.GetCommandLineArgs();
         using var user=WindowsIdentity.GetCurrent();
         if(argv.Length!=2||user.IsSystem||new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator)){Exit();return;}
+        // Decode the initial pipe state while WinUI constructs the hidden shell.
+        try{client=new Client(argv[1]);}catch{Exit();return;}
+        var loading=System.Threading.Tasks.Task.Run(async ()=>{
+            await client.Connect();
+            return await client.Next();
+        });
         // An initial window keeps the XAML application alive while its owner connects.
         // It remains unactivated until a valid owner supplies its first state.
         shell=new Shell();
         shell.Closed+=delegate {client?.Dispose();shell=null;};
-        Receive(argv[1]);
+        Receive(loading);
     }
-    async void Receive(string name){
+    async void Receive(System.Threading.Tasks.Task<Packet> loading){
         try {
-            client=new Client(name);
-            await client.Connect();
-            var first=await client.Next();
+            var first=await loading;
             if(first.Kind!="init")throw new InvalidDataException();
             shell.Update(client,first);
             client.Ready();
@@ -32,6 +36,6 @@ public partial class App:Application {
                     catch(Exception ex){shell.Failure(ex);}
                 }
             }
-        }catch{shell?.Terminate();}
+        }catch{shell?.Disconnected();}
     }
 }

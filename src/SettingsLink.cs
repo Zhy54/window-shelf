@@ -78,14 +78,16 @@ partial class ShelfForm {
                 var service=new SettingsService(folder,Model.Pref,ReloadSettings,()=>Regroup(false),
                     id=>allWindows.Any(x=>x.Id==id&&IsCurrentWindow(x)),ScreenList,
                     ()=>allWindows.Select(GroupRules.Application).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s=>s).ToArray());
+                service.PersistGroups=next=>LocalFile.Save(statePath,File.Exists(statePath)?File.ReadAllText(statePath):null,
+                    service.Json.Serialize(next));
                 service.OpenLanguages=()=>Process.Start(new ProcessStartInfo(L.PrepareDirectory(folder)){UseShellExecute=true});
                 settingsForm=new SettingsLink(service,act=>BeginInvoke(act),err=>{
-                    if(err!=null&&!IsDisposed)MessageBox.Show(L.T("openSettingsError")+err.Message,ReleasePolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Error);
+                    if(err!=null&&!IsDisposed)MessageBox.Show(L.T("openSettingsError")+err.Message,ShelfPolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Error);
                 });
                 settingsForm.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Settings","ShelfSettings.exe"));
             }
             settingsForm.Show(key,assign,remove);
-        }catch(Exception ex){MessageBox.Show(L.T("openSettingsError")+ex.Message,ReleasePolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Error);}
+        }catch(Exception ex){MessageBox.Show(L.T("openSettingsError")+ex.Message,ShelfPolicy.Name,MessageBoxButtons.OK,MessageBoxIcon.Error);}
     }
 }
 }

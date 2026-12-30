@@ -10,8 +10,8 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace WindowShelf {
-static class ReleasePolicy {
-    internal const string Name="Window Shelf 1.1.3";
+static class ShelfPolicy {
+    internal const string Name="Window Shelf 1.1.4";
     internal const string Instance=@"Local\WindowShelfPrototype";
     internal static string Data(string local) {return Path.Combine(local,"WindowShelf");}
     internal static bool Standard() {
@@ -20,12 +20,14 @@ static class ReleasePolicy {
                 return !user.IsSystem&&!new WindowsPrincipal(user).IsInRole(WindowsBuiltInRole.Administrator);
         } catch {return false;}
     }
-    internal static bool TrialActive() {
-        return OtherActive(@"Local\WindowShelf_1_1_3_Beta_5_2")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_2")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_3")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_4")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_5")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_5_1");
+    internal static bool DailyActive() {
+        return OtherActive(@"Local\WindowShelf_1_1_4_Beta_11")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_10")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_9")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_8")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_7")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_6")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_5")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_4")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_3")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_2")||OtherActive(@"Local\WindowShelf_1_1_4_Beta_1")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_5_2")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_2")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_3")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_4")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_5")||OtherActive(@"Local\WindowShelf_1_1_3_Beta_5_1");
     }
     static bool OtherActive(string instance) {
         try {
-            using(var other=Mutex.OpenExisting(instance,MutexRights.Synchronize))return true;
+            Mutex other;
+            if(!Mutex.TryOpenExisting(instance,MutexRights.Synchronize,out other))return false;
+            using(other)return true;
         } catch(WaitHandleCannotBeOpenedException){return false;}
           catch {return true;}
     }
@@ -57,9 +59,11 @@ static class DesktopEntry {
     // An inconclusive launch should not also open Windows over a pending DeckZ request.
     // Exit 3 explicitly means Win+X is disabled. Never infer this from the Alt+X hotkey.
     internal static bool Accepted(int? exitCode){return !exitCode.HasValue||exitCode.Value==0;}
-    internal static bool Dispatch(AppSettings settings,bool right,bool standard,Func<ProcessStartInfo,int?> launch) {
+    internal static bool Dispatch(AppSettings settings,bool right,bool standard,Func<ProcessStartInfo,int?> launch,Func<ProcessStartInfo,bool,Delivery> send=null) {
         var info=Request(settings,right,standard);
         if(info==null)return false;
+        var outcome=(send??DeckZLink.Send)(info,right);
+        if(outcome!=Delivery.Start)return outcome==Delivery.Handled || outcome==Delivery.Unconfirmed;
         try{return Accepted(launch(info));}catch{return false;}
     }
     internal static int? Launch(ProcessStartInfo info) {
@@ -79,7 +83,7 @@ partial class ShelfForm {
         if(testMode)return;
         if(settings.DeckEnabled(right)) {
             var current=settings;
-            bool sent=await System.Threading.Tasks.Task.Run(()=>DesktopEntry.Dispatch(current,right,ReleasePolicy.Standard(),DesktopEntry.Launch));
+            bool sent=await System.Threading.Tasks.Task.Run(()=>DesktopEntry.Dispatch(current,right,ShelfPolicy.Standard(),DesktopEntry.Launch));
             if(sent||IsDisposed||Disposing||paused)return;
         }
         OpenShellShortcut(right?(ushort)Keys.X:(ushort)0);

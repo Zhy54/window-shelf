@@ -26,14 +26,14 @@ public sealed partial class Shell {
         Choice(stack,"iconSize",new[]{"16","32","48"},Array.IndexOf(sizes,cfg.IconSize),i=>{cfg.IconSize=sizes[i];Adjust();});
         Number(stack,"width",cfg.ExpandedWidth,220,800,n=>cfg.ExpandedWidth=(int)n,1,"readWidthHelp");
         height=Number(stack,"rowHeight",cfg.RowHeight,Minimum(),96,n=>cfg.RowHeight=(int)n);
-        Number(stack,"headerHeight",cfg.HeaderHeight,28,64,n=>cfg.HeaderHeight=(int)n);
-        Number(stack,"topInset",cfg.TopInset,0,500,n=>cfg.TopInset=(int)n);
-        Number(stack,"childIndent",cfg.ChildIndent,0,24,n=>cfg.ChildIndent=(int)n);
-        Number(stack,"closeWidth",cfg.CloseButtonWidth,32,64,n=>cfg.CloseButtonWidth=(int)n);
+        Number(stack,"headerHeight",cfg.HeaderHeight,28,64,n=>cfg.HeaderHeight=(int)n,defer:true);
+        Number(stack,"topInset",cfg.TopInset,0,500,n=>cfg.TopInset=(int)n,defer:true);
+        Number(stack,"childIndent",cfg.ChildIndent,0,24,n=>cfg.ChildIndent=(int)n,defer:true);
+        Number(stack,"closeWidth",cfg.CloseButtonWidth,32,64,n=>cfg.CloseButtonWidth=(int)n,defer:true);
         Section(stack,"timing");
-        Number(stack,"hoverExpand",cfg.HoverExpandDelayMs,0,3000,v=>cfg.HoverExpandDelayMs=(int)v);
-        Number(stack,"hoverCollapse",cfg.HoverCollapseDelayMs,100,5000,v=>cfg.HoverCollapseDelayMs=(int)v);
-        Number(stack,"refreshInterval",cfg.RefreshIntervalMs,300,5000,v=>cfg.RefreshIntervalMs=(int)v);
+        Number(stack,"hoverExpand",cfg.HoverExpandDelayMs,0,3000,v=>cfg.HoverExpandDelayMs=(int)v,defer:true);
+        Number(stack,"hoverCollapse",cfg.HoverCollapseDelayMs,100,5000,v=>cfg.HoverCollapseDelayMs=(int)v,defer:true);
+        Number(stack,"refreshInterval",cfg.RefreshIntervalMs,300,5000,v=>cfg.RefreshIntervalMs=(int)v,defer:true);
         Section(stack,"moreOptions");
         Toggle(stack,"showStart",cfg.ShowStartButton,v=>cfg.ShowStartButton=v);
         Toggle(stack,"showSearch",cfg.ShowSearchButton,v=>cfg.ShowSearchButton=v);
@@ -51,6 +51,26 @@ public sealed partial class Shell {
         expander.IsExpanded=palettes.TryGetValue(page,out var former)&&former.IsExpanded;
         palettes[page]=expander;
         Add(parent,expander);
+        // The collapsed palette only needs five samples, not fourteen complete editor rows.
+        var swatches=new Dictionary<string,Border>();
+        bool invalidColor=false;
+        foreach(var key in PageLayout.ColorNames){
+            var value=(string)typeof(ShelfPalette).GetField(key).GetValue(palette);
+            bool valid=ShelfPalette.TryInput(value,out int rgb);
+            if(!valid)invalidColor=true;
+            if(key is not ("Background" or "Text" or "Active" or "Accent" or "GroupCue"))continue;
+            var sample=new Border{Width=19,Height=19,CornerRadius=new CornerRadius(10),
+                Background=new SolidColorBrush(valid?RGB(rgb):Microsoft.UI.Colors.Transparent)};
+            swatches.Add(key,sample);Add(preview,sample);
+        }
+        void EnsureEditors(){
+            if(expander.Items.Count==0)ColorEditors(expander,swatches,palette,page,enabled);
+        }
+        expander.Expanded+=(_,_)=>EnsureEditors();
+        if(invalidColor)expander.IsExpanded=true;
+        if(expander.IsExpanded)EnsureEditors();
+    }
+    void ColorEditors(SettingsExpander expander,Dictionary<string,Border> swatches,ShelfPalette palette,int page,bool enabled){
         foreach(var key in PageLayout.ColorNames) {
             var field=typeof(ShelfPalette).GetField(key);
             var title="color"+key;
@@ -58,8 +78,7 @@ public sealed partial class Shell {
             var input=new TextBox{Text=original??"",FontSize=16,Width=142,VerticalAlignment=VerticalAlignment.Center,IsReadOnly=!enabled};
             NameOf(input,T(title));
             var sample=new Border{Width=32,Height=24,CornerRadius=new CornerRadius(4)};
-            var swatch=new Border{Width=19,Height=19,CornerRadius=new CornerRadius(10)};
-            if(key is "Background" or "Text" or "Active" or "Accent" or "GroupCue")Add(preview,swatch);
+            swatches.TryGetValue(key,out var swatch);
             var pick=new Button{Content=sample,IsEnabled=enabled,Padding=new Thickness(8,6,8,6)};
             NameOf(pick,T("pickColor")+" · "+T(title));
             var row=new StackPanel{Orientation=Orientation.Horizontal,Spacing=8};
@@ -69,7 +88,8 @@ public sealed partial class Shell {
             Add(panel,row);Add(panel,error);
             void Paint(bool change){
                 bool ok=ShelfPalette.TryInput(input.Text,out int rgb);
-                sample.Background=swatch.Background=new SolidColorBrush(ok?RGB(rgb):Microsoft.UI.Colors.Transparent);
+                sample.Background=new SolidColorBrush(ok?RGB(rgb):Microsoft.UI.Colors.Transparent);
+                if(swatch!=null)swatch.Background=sample.Background;
                 error.Visibility=ShowIf(!ok);
                 if(!ok)expander.IsExpanded=true;
                 if(enabled)Validate(input,page,ok?null:T("badColor"));

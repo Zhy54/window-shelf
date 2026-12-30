@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.1.4 · 2026-12-30
+
+- Hover over a folded or expanded group and click **×** to close its windows across all pages. Move off the button before releasing to cancel. A member’s × still closes just that window. Applications can prompt you to save.
+- Keep edits while switching settings pages. Export saved settings or a draft, and handle external changes before applying.
+- Reduce repeated layout work and keep the icon column steady while the tray opens or closes.
+- Pair with [DeckZ 1.0.2.4](https://github.com/Zhy54/DeckZ/releases/tag/v1.0.2.4). Left-click Start for Home and right-click for the enabled Win+X tab. If that tab is disabled, the Windows menu remains available.
+
+**Upgrade** · Back up `%LOCALAPPDATA%\WindowShelf`, exit the old instance from the tray and extract `WindowShelf-v1.1.4-win-x64.zip` with its `Settings` and `Notices` folders. Run `WindowShelf.exe` as a standard user. Check any login task and DeckZ path. Beta profiles remain separate. Use the tray icon to pause or resume. This version does not register Ctrl+Alt+F12.
+
 ## v1.1.3 · 2026-12-26
 
 - Add a compact mode, per-display layouts and separate close-button positions. Reading and pinned views now share a total width.

@@ -41,6 +41,19 @@ class Peer {
             Check(patch.Reading&&patch.Neighbours==4&&patch.ExpandedWidth==360&&data.ExpandedWidth!=360,"AI partial draft, original untouched");
             var tinted=ConfigJson.Stage(patch,"{\"Colors\":{\"Text\":\"#ABCDEF\"},\"ScreenOptions\":{\"primary\":{\"Side\":2}}}",out diff);
             Check(tinted.ForScreen("primary").Side==2&&tinted.Colors.Background==data.Colors.Background&&tinted.Colors.Text=="#ABCDEF","nested merge");
+            var directory=Directory.CreateDirectory(Path.Combine(root,"copies")).FullName;
+            var original=File.ReadAllText(Path.Combine(root,"settings.json"));
+            var savedFile=await ConfigJson.ExportCopyAsync(directory,data,tinted,false);
+            var draftFile=await ConfigJson.ExportCopyAsync(directory,data,tinted,true);
+            Check(File.ReadAllText(savedFile)==exported&&File.ReadAllText(draftFile)==ConfigJson.Export(tinted),
+                "default export excludes draft, explicit export includes staged changes");
+            Check(first.Labels["jsonExportNote"].Contains("不含未应用的更改")&&first.Labels["jsonDraft"]=="导出草稿"&&
+                first.Labels["reloadNote"].Contains("settings.json"),"separate export and disk reload labels");
+            var again=await ConfigJson.ExportCopyAsync(directory,data,tinted,true);
+            Check(again!=draftFile&&File.Exists(draftFile)&&File.ReadAllText(again)==File.ReadAllText(draftFile)
+                &&Directory.GetFiles(directory).Length==3,"exports never replace existing files");
+            Check(File.ReadAllText(Path.Combine(root,"settings.json"))==original&&ConfigJson.Export(data)==exported,
+                "export never commits the draft or touches the source file");
             foreach(var bad in new[]{"{","[]","{\"ExpandedWidth\":1}","{\"Width\":360}","{\"ExpandedWidth\":\"360\"}",
                 "{\"Language\":\"en\",\"Language\":\"zh-CN\"}","{\"Colors\":{\"Text\":\"#12\"}}","{\"Themes\":{\"Mode\":\"fake\"}}",
                 "{\"Displays\":{\"primary\":\"bad\"}}","{\"ScreenOptions\":{\"primary\":{\"Layout\":5}}}","{\"Colors\":null}"}){
@@ -49,6 +62,23 @@ class Peer {
                 Check(rejected,"reject "+bad);
             }
             Check(ConfigJson.Export(data)==exported,"failed edits leave draft untouched");
+            var current=new AppSettings();
+            var local=new AppSettings{RightSide=true};
+            var external=new AppSettings{GroupMode=GroupDisplay.Expanded};
+            external.ForScreen("A").Layout=3;
+            local.ForScreen("A").Layout=2;
+            Check(!ConfigJson.MergeSide(current,local,external)&&local.GroupMode==GroupDisplay.Folded&&local.ForScreen("A").Layout==2,
+                "pin conflict preserves the full draft");
+            local.ForScreen("A").Layout=0;local.ForScreen("A").Side=1;
+            Check(ConfigJson.MergeSide(current,local,external)&&local.RightSide&&local.ForScreen("A").Side==1&&
+                local.ForScreen("A").Layout==3&&local.GroupMode==GroupDisplay.Expanded,"merge non-overlapping changes");
+            local.GroupMode=GroupDisplay.Custom;
+            Check(!ConfigJson.MergeSide(current,local,external)&&local.GroupMode==GroupDisplay.Custom,"group display conflict");
+            var noop=await Send(new(){Action="apply",Data=data},"applied");
+            Check(noop.Revision==0,"unchanged sparse legacy settings keep revision");
+            var broken=ConfigJson.Stage(data,"{\"DeckZPath\":\"invalid\"}",out _);
+            var denied=await Send(new(){Action="apply",Data=broken},"error");
+            Check(denied.Error==first.Labels["wrongDeck"],"invalid new DeckZ target rejected before write");
             var colors=data.Colors;colors.Text="1234567";
             var failed=await Send(new(){Action="apply",Data=data},"error");
             Check(failed.Error==first.Labels["badColor"],"bad color rejected by owner");

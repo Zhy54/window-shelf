@@ -13,6 +13,7 @@ internal sealed class SettingsService {
     readonly Func<MonitorItem[]> monitors;
     readonly Func<string[]> running;
     internal Action OpenLanguages;
+    internal Action<Preferences> PersistGroups;
     internal readonly JavaScriptSerializer Json=new JavaScriptSerializer{MaxJsonLength=16777216};
     int revision,groups;
     string original;
@@ -31,15 +32,19 @@ internal sealed class SettingsService {
         return path;
     }
     string Read(){return File.Exists(file)?File.ReadAllText(file):null;}
-    Packet State(string kind) {
+    AppSettings ReadData() {
         var data=original==null?new AppSettings():Json.Deserialize<AppSettings>(original);
         if(data==null)throw new InvalidDataException();
         data.Normalize();
+        return data;
+    }
+    Packet State(string kind) {
+        var data=ReadData();
         return new Packet{SettingsFolder=folder,Kind=kind,Data=data,Pinned=pref.Pinned,Revision=revision,
             Labels=L.Export(),Languages=L.Available(folder).ToDictionary(x=>x.Id,x=>x.Name),Monitors=monitors()};
     }
     internal Packet Changed(string before,string after){
-        if(original!=before)return new Packet{Kind="error",Error=L.T("settingsConflict")};
+        if(original!=before)return new Packet{Kind="conflict",Error=L.T("settingsConflict")};
         original=after;revision++;
         return State("changed");
     }
@@ -66,6 +71,11 @@ internal sealed class SettingsService {
     void Save(Request request){
         if(request.Revision!=revision||Read()!=original)throw new IOException(L.T("settingsConflict"));
         var data=request.Data;data.Normalize();
+        var before=ReadData();
+        if(Json.Serialize(before)==Json.Serialize(data))return;
+        foreach(bool right in new[]{false,true})
+            if(data.DeckEnabled(right)&&(!before.DeckEnabled(right)||before.DeckZPath!=data.DeckZPath)&&
+                DesktopEntry.Request(data,right,true)==null)throw new InvalidDataException(L.T("wrongDeck"));
         foreach(var colors in data.Themes.Items.Select(v=>v.Colors).Concat(new[]{data.Colors}))
             foreach(var field in PageLayout.ColorNames){
                 var info=typeof(ShelfPalette).GetField(field);int rgb;
@@ -75,12 +85,13 @@ internal sealed class SettingsService {
         var saved=original==null?new Dictionary<string,object>():Json.Deserialize<Dictionary<string,object>>(original);
         Merge(saved,Json.Deserialize<Dictionary<string,object>>(Json.Serialize(data)));
         string value=Json.Serialize(saved);
-        if(original!=value)LocalFile.Save(file,original,value);
-        original=value;revision++;applied();
+        if(original==value)return;
+        LocalFile.Save(file,original,value);
+        original=value;revision++;
+        try{applied();}catch(Exception e){throw new IOException(L.T("savedRefreshError")+" "+e.Message,e);}
     }
     internal Packet Receive(Request r) {
         try {
-            var rules=pref.Rules;
             switch(r.Action) {
             case "help":case "folder":
                 var help=HelpFile(folder);
@@ -111,6 +122,10 @@ internal sealed class SettingsService {
                 return new Packet{Kind="done"};
             }
             if(r.Groups!=groups)throw new IOException(L.T("editConflict"));
+            // Stage independent group edits, including deletion side effects, until the file commits.
+            var candidate=Json.Deserialize<Preferences>(Json.Serialize(pref));
+            var rules=candidate.Rules;
+            rules.Overrides=new Dictionary<string,string>(pref.Rules.Overrides);
             switch(r.Action) {
             case "put":
                 var item=r.Item;
@@ -127,14 +142,24 @@ internal sealed class SettingsService {
                 break;
             case "remove":
                 if(rules.Find(r.Key)==null)throw new InvalidDataException(L.T("editConflict"));
-                rules.Delete(r.Key,pref);break;
-            case "never": rules.NeverAll=r.Flag;break;
+                rules.Delete(r.Key,candidate);break;
+            case "never":
+                if(rules.NeverAll==r.Flag)return Groups("groupSaved");
+                rules.NeverAll=r.Flag;break;
             case "exclude":
                 string app=r.Value.Trim();
                 if(!GroupRules.ValidApp(app))throw new InvalidDataException(L.T("badApp"));
-                if(rules.Never.Contains(app,StringComparer.OrdinalIgnoreCase)!=r.Flag)rules.ToggleNever(app);
+                if(rules.Never.Contains(app,StringComparer.OrdinalIgnoreCase)==r.Flag)return Groups("groupSaved");
+                rules.ToggleNever(app);
                 break;
             default:throw new ArgumentException();
+            }
+            if(PersistGroups!=null)PersistGroups(candidate);
+            pref.Rules=rules;
+            if(r.Action=="remove"){
+                pref.GroupAliases=candidate.GroupAliases;pref.WindowOrder=candidate.WindowOrder;
+                pref.GroupOrder=candidate.GroupOrder;pref.CustomExceptions=candidate.CustomExceptions;
+                pref.Collapsed=candidate.Collapsed;
             }
             groups++;regroup();
             return Groups("groupSaved");

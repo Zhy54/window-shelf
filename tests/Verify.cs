@@ -25,6 +25,52 @@ static class ShelfChecks {
         return new WindowItem{Id=id,Group=exe.ToLowerInvariant(),Path=@"C:\Fixtures\"+exe,App=Path.GetFileNameWithoutExtension(exe),
             Display=device,Title=title,Secondary=device!="A"};
     }
+    static void Performance() {
+        var now=DateTime.UtcNow;
+        var gate=new StatusGate();
+        var empty=new object[0];
+        int writes=0;
+        for(int i=0;i<19;i++){
+            var t=now.AddMilliseconds(1876*i);
+            var state=new{visible=true,count=1};
+            var lines=new object[]{new{y=3,handle=42}};
+            if(gate.Due(t,state,lines,empty)){writes++;gate.Written(t,state,lines,empty);}
+        }
+        Check(gate.HeartbeatPending(now.AddSeconds(34))&&!gate.HeartbeatPending(now.AddSeconds(61)),"Status / paused and periodic heartbeat");
+        Check(writes==2,"Status / 19 identical ticks -> initial plus one heartbeat");
+        Check(gate.Due(now.AddSeconds(34),new{visible=false,count=1},empty,empty),"Status / immediate change");
+        Check(gate.Due(now.AddSeconds(34),new{visible=true,count=1},new object[]{new{y=5,handle=42}},empty),"Status / row geometry");
+        Check(gate.Due(now.AddSeconds(34),new{visible=true,count=1},new object[]{new{y=3,handle=42}},new object[]{"A"}),"Status / fixtures refreshed");
+        Check(gate.Due(now,new{visible=true,count=1},new object[]{new{y=3,handle=42}},empty),"Status / clock rollback");
+        var a=Window("a","x.exe","A","Sheet");
+        var b=Window("b","y.exe","B","Draft");
+        var items=new List<WindowItem>{a,b};
+        var delta=new CatalogChanges();
+        Check(delta.Compare(items,"AB").Layout,"Refresh / first");
+        int rebuild=0;
+        for(int i=0;i<1000;i++){items.Reverse();if(delta.Compare(items,"AB").Layout)rebuild++;}
+        Check(rebuild==0,"Refresh / 1000 stable or z-order changes skip full layout");
+        a.Title="Plan";
+        Check(!delta.Compare(items,"AB").Layout&&delta.Titles.SetEquals(new[]{"a"}),"Refresh / same object changed title");
+        Check(!delta.Compare(items,"AB").Layout&&delta.Titles.Count==0,"Refresh / same title");
+        a.Alias="name";Check(delta.Compare(items,"AB").Layout,"Refresh / alias");
+        b.Display="C";Check(delta.Compare(items,"AB").Layout,"Refresh / move");
+        Check(delta.Compare(items,"AC").Layout,"Refresh / topology");
+        items[0]=Window("a","x.exe","A","Plan");
+        Check(delta.Compare(items,"AC").Layout,"Refresh / replacement");
+        items.RemoveAt(1);Check(delta.Compare(items,"AC").Layout,"Refresh / close");
+        var exe=Path.Combine(dir,"Direct","DeckZ.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(exe));File.WriteAllText(exe,"");
+        File.WriteAllText(Path.Combine(dir,"Direct","deckz-show-v2.flag"),"");
+        var cfg=new AppSettings{DeckZHome=true,DeckZWinX=true,DeckZPath=exe};
+        int starts=0;
+        Func<ProcessStartInfo,int?> boot=x=>{starts++;return 0;};
+        Check(DesktopEntry.Dispatch(cfg,false,true,boot,(x,right)=>Delivery.Handled)&&starts==0,"Link / direct home without extra process");
+        Check(!DesktopEntry.Dispatch(cfg,true,true,boot,(x,right)=>right?Delivery.Native:Delivery.Start)&&starts==0,"Link / native disabled WinX");
+        Check(DesktopEntry.Dispatch(cfg,true,true,boot,(x,right)=>Delivery.Unconfirmed)&&starts==0,"Link / no duplicate after missing reply");
+        Check(DesktopEntry.Dispatch(cfg,true,true,boot,(x,right)=>Delivery.Start)&&starts==1,"Link / cold fallback once");
+        Check(!DesktopEntry.Dispatch(cfg,true,false,boot,(x,right)=>Delivery.Handled)&&starts==1,"Link / elevated blocked before send");
+    }
     static void Groups() {
         var pref=new Preferences();
         var rules=pref.Rules;
@@ -231,7 +277,8 @@ static class ShelfChecks {
         Check(themes.Resolve(palette,new DateTime(2000,1,1,23,0,0),k=>null)==themes.Items.First(t=>t.Id==ShelfThemes.Night).Colors,"Theme / scheduled selection without reading Windows");
         foreach(var code in new[]{"zh-CN","en"}){
             L.Select(code,dir);
-            Check(L.TrayText().Contains("1.1.3")&&L.TrayText().Length<=63&&!String.IsNullOrWhiteSpace(L.T("manageGroups"))&&L.F("pageHint",2,5).Contains("5"),"Resources / "+code+" version, groups, pagination");
+            Check(L.T("settingsTitle")== (code=="zh-CN"?"设置-Shelf":"Settings-Shelf"),"Settings / "+code+" short title");
+            Check(L.TrayText().Contains("1.1.4")&&L.TrayText().Length<=63&&!String.IsNullOrWhiteSpace(L.T("manageGroups"))&&L.F("pageHint",2,5).Contains("5"),"Resources / "+code+" version, groups, pagination");
         }
     }
     static void Shell() {
@@ -265,12 +312,80 @@ static class ShelfChecks {
         using(var mask=FlyoutClip.Mask(main,Rectangle.Empty,FlyoutClip.Cut(main,search),new Rectangle(0,0,92,1170),new Rectangle(92,0,183,300)))
             Check(mask.IsVisible(100,40)&&!mask.IsVisible(100,140)&&!mask.IsVisible(100,450)&&mask.IsVisible(45,550),"Overlay / reading shape preserved");
         Check(FlyoutClip.Mask(main,Rectangle.Empty,Rectangle.Empty,Rectangle.Empty,Rectangle.Empty)==null,"Overlay / closing panels restores entire surface");
-        Check(ShelfForm.Gap(main,new Rectangle(0,0,92,1440),new Rectangle(92,0,183,1440),false)==calendar,"Overlay / calendar geometry independent of panel clipping");
+        var full=new Rectangle(0,0,275,1440);
+        var dock=new TrayLayoutGuide().Arrange(full,new Rectangle(0,0,92,1440),new Rectangle(92,0,183,1440),false,1114,1,1,82);
+        using(var mask=FlyoutClip.Mask(full,FlyoutClip.Cut(full,drive),FlyoutClip.Cut(full,search),Rectangle.Empty,Rectangle.Empty,dock.Notch))
+            Check(dock.Widget.Bottom==1440 && dock.Widget.Left==92 && !mask.IsVisible(120,1200) &&
+                  mask.IsVisible(100,1200) && !mask.IsVisible(51,1200) && !mask.IsVisible(199,213),
+                  "Overlay / calendar, native tray, OneDrive and search share one hit-test mask");
         Check(!DesktopEntry.HideForShell("SearchHost",true,true,false)&&!DesktopEntry.HideForShell("SearchApp",true,true,false),"Overlay / search coexistence");
         Check(DesktopEntry.HideForShell("SearchHost",false,true,false)&&DesktopEntry.HideForShell("SearchHost",true,false,false),"Overlay / unknown bounds or disabled coexistence uses legacy yield");
         Check(DesktopEntry.HideForShell("StartMenuExperienceHost",true,true,false)&&DesktopEntry.HideForShell("Game",true,false,true)&&!DesktopEntry.HideForShell("App",true,true,false),"Overlay / Start and fullscreen still yield");
         Check(ShelfForm.CaptureOverlay("Snipaste","QtWindow",bounds,bounds)&&!ShelfForm.CaptureOverlay("Other","QtWindow",bounds,bounds),"Overlay / capture exception unchanged");
         Check(ShelfForm.ShouldMinimize(false,true)&&!ShelfForm.ShouldMinimize(true,true)&&!ShelfForm.ShouldMinimize(false,false),"Actions / minimize or activate branch unchanged");
+    }
+    static int dockCases;
+    static void DockedControls() {
+        var area=new Rectangle(0,0,275,1440);
+        var rail=new Rectangle(0,0,92,1440);
+        var slot=new Rectangle(92,0,183,1440);
+        var guide=new TrayLayoutGuide();
+        var first=guide.Arrange(area,rail,slot,false,1152,1,1,82);
+        Check(first.Footer==new Rectangle(92,1120,183,64)&&first.Widget==new Rectangle(92,1184,183,256),
+            "Dock / 275 px shelf with a 92 px taskbar uses the 183 px side column");
+        Check(!guide.Arrange(area,rail,Rectangle.Empty,false,1152,1,1,82).Docked &&
+              !guide.Arrange(area,rail,new Rectangle(92,0,180,1440),false,1152,1,1,82).Docked,
+              "Dock / no use of unreserved desktop space");
+        Check(!guide.Arrange(new Rectangle(0,0,275,118),rail,slot,false,96,2,1,82).Docked,
+              "Dock / short view retains a window row");
+        var tall=guide.Arrange(area,rail,slot,false,1152,2,1,82);
+        Check(first.Footer==tall.Footer && first.Widget==tall.Widget,"Dock / switching calendar and tasks preserves both anchors");
+        var large=guide.Arrange(area,rail,slot,false,805,2,1,82);
+        Check(large.Footer==tall.Footer&&large.Widget==tall.Widget&&large.ListBottom<=805,
+              "Dock / even exceptional tray growth cannot move buttons or cover icons");
+        Check(guide.Arrange(area,rail,slot,false,1152,2,1,82).ListBottom==tall.ListBottom,
+              "Dock / reclaim space after a large contraction");
+        foreach(float scale in new[]{1f,1.25f,1.5f,1.75f,2f})
+        foreach(bool right in new[]{false,true})
+        foreach(int logical in new[]{80,108,127,128,147,183,192,220,400})
+        foreach(int content in new[]{0,1,2})
+        foreach(bool startBusy in new[]{false,true}) {
+            Func<int,int> s=x=>(int)Math.Round(scale*x);
+            int width=s(logical),rw=s(92),h=s(1440),unit=s(32);
+            int x0=-1910,y0=-290;
+            var shelf=new Rectangle(x0,y0+s(8),rw+width,h-s(8));
+            var bar=new Rectangle(right?x0+width:x0,y0,rw,h);
+            var side=new Rectangle(right?x0:x0+rw,y0,width,h);
+            var local=new Rectangle(right?0:rw,0,width,shelf.Height);
+            var tracker=new TrayLayoutGuide();
+            var baseline=new TrayLayout();
+            for(int i=0;i<6;i++) {
+                int top=y0+s(((i%2==0)==startBusy?1117:1155)-3);
+                var a=tracker.Arrange(shelf,bar,side,right,top,content,scale,s(82));
+                if(i==0)baseline=a;
+                if(!a.Docked || !a.SameContent(baseline) || a.Notch.Top!=top-shelf.Top ||
+                   a.Notch.Bottom!=shelf.Height || a.Notch.Width!=rw || a.Notch.IntersectsWith(local) ||
+                   !local.Contains(a.Footer) || a.ListBottom>Math.Min(a.Footer.Top,a.Notch.Top))
+                    throw new Exception("Position changed or taskbar covered");
+                bool widget=content==1&&logical>=147||content==2&&logical>=108;
+                if(widget?(a.Widget.IsEmpty||a.Widget.Bottom!=shelf.Height||a.Footer.Bottom!=a.Widget.Top||
+                    !local.Contains(a.Widget)):(!a.Widget.IsEmpty||a.Footer.Bottom!=shelf.Height))
+                    throw new Exception("Bottom anchor lost");
+                foreach(int pages in new[]{1,2,8,100})foreach(bool searching in new[]{false,true}) {
+                    var f=FooterLayout.Build(a.Footer.Left,width,a.Footer.Bottom,a.Footer.Height,unit,false,pages/2,pages,
+                        "A","all",new[]{"A","B"},searching,"All","Here","Find",true);
+                    var rects=f.Buttons.Select(b=>b.Bounds).Concat(new[]{f.Search,f.Clear}).ToList();
+                    if(rects.Any(b=>b.Width<=0 || b.Height<=0 || !a.Footer.Contains(b) ||
+                        rects.Count(r=>r.IntersectsWith(b))!=1) ||
+                        (!searching&&(!f.Buttons.Any(b=>b.Action=="scope")||!f.Buttons.Any(b=>b.Action=="device:B"))) ||
+                        (pages>1&&(!f.Buttons.Any(b=>b.Action=="prev")||!f.Buttons.Any(b=>b.Action=="next")||
+                                   !f.Buttons.Any(b=>b.Action=="pages"||b.Action=="page:"+(pages/2)))))
+                        throw new Exception("Missing or overlapping control "+logical+" "+content+" "+pages+" "+scale);
+                    dockCases++;
+                }
+            }
+        }
+        Check(dockCases==25920,"Dock / repeated 38 px tray changes in both directions, both edges, 5 DPIs, 9 widths, 3 contents, search and paging");
     }
     static void Modes() {
         var pref=new Preferences();
@@ -466,8 +581,8 @@ static class ShelfChecks {
             "Reading / five-row regression, 92 pixel rail plus 188 pixel title area within 280, never 1309");
         Check(ReadingGeometry.Expanded(92,820,650)==650&&ReadingGeometry.Expanded(310,280,1309)==310&&
             ReadingGeometry.Strip(false,310,310,0,50).IsEmpty,"Reading / clamp only to rail and room like normal expansion");
-        var left=ReadingGeometry.Arrange(280,92,false,true,0,false,0,44,32,40,0,1);
-        var right=ReadingGeometry.Arrange(280,92,true,true,0,false,0,44,32,40,0,1);
+        var left=ReadingGeometry.Arrange(280,92,false,true,0,0,44,32,40,0,1);
+        var right=ReadingGeometry.Arrange(280,92,true,true,0,0,44,32,40,0,1);
         Check(left.Close.Left==92&&left.Title.Left==140&&right.Close.Right==188&&right.Title.Right==140,
             "Reading / 100 percent mirrored default hit targets, with padding before text");
         Check((ReadingGeometry.TitleFlags&System.Windows.Forms.TextFormatFlags.EndEllipsis)!=0&&
@@ -477,41 +592,38 @@ static class ShelfChecks {
             Func<int,int> s=v=>(int)Math.Round(v*scale);
             foreach(bool rightSide in new[]{true,false})
             foreach(int position in new[]{0,1,2}){
-                var preview=ReadingGeometry.Arrange(s(280),s(92),rightSide,true,position,false,0,s(44),s(32),s(40),0,scale);
+                var preview=ReadingGeometry.Arrange(s(280),s(92),rightSide,true,position,0,s(44),s(32),s(40),0,scale);
                 long a=RenderTitle(preview,s(280),s(44),scale,"A"),b=RenderTitle(preview,s(280),s(44),scale,"B");
                 if(a!=b)throw new Exception("tail changed visible text");
                 foreach(int rail in new[]{s(72),s(92),s(140)})
                 foreach(int icon in new[]{s(16),s(32),s(48)})
-                foreach(int step in new[]{220,280,520,800})
+                foreach(int step in new[]{200,220,240,275,280,400,520,800})
                 foreach(int close in new[]{s(32),s(40),s(64)})
                 foreach(int track in new[]{0,s(8)})
-                foreach(bool header in new[]{true,false})
                 foreach(int context in new[]{0,1,2}){
                     int height=icon+s(12);bool titled=context==1;
                     int full=context==2?rail:ReadingGeometry.Expanded(rail,s(step),s(1309));
                     int rx=rightSide?full-rail:0;
                     var railBox=new Rectangle(rx,0,rail,height);
                     var thumb=new Rectangle(rightSide?rx:rx+rail-track,0,track,height);
-                    var row=ReadingGeometry.Arrange(full,rail,rightSide,titled,position,header,0,height,icon,close,track,scale);
+                    var row=ReadingGeometry.Arrange(full,rail,rightSide,titled,position,0,height,icon,close,track,scale);
                     if(!railBox.Contains(row.Icon)||row.Icon.Width<=0||row.Close.IntersectsWith(row.Icon)||row.Title.IntersectsWith(row.Close)||
                         row.Title.IntersectsWith(row.Icon)||!new Rectangle(0,0,full,height).Contains(row.Icon)||
                         (track>0&&(row.Icon.IntersectsWith(thumb)||row.Close.IntersectsWith(thumb)))||
-                        row.Title.IsEmpty==titled||row.Close.IsEmpty!=header)
+                        row.Title.IsEmpty==titled||row.Close.IsEmpty)
                         throw new Exception("overlap, rail "+rail+" "+row.Icon+" "+row.Close+" "+row.Title);
-                    if(!header){
-                        if(!new Rectangle(0,0,full,height).Contains(row.Close))throw new Exception("out of bounds");
-                        bool leftOfIcon=position==1||position==0&&rightSide;
-                        if(leftOfIcon!=(row.Close.Right<=row.Icon.Left))throw new Exception("wrong side");
-                        if(position==0&&titled&&(rightSide?row.Title.Right>row.Close.Left:row.Title.Left<row.Close.Right))
-                            throw new Exception("title on wrong side of X");
-                        if(position==1&&row.Close.Left!=(rightSide&&!titled?rx+track:0))throw new Exception("left");
-                        if(position==2&&row.Close.Right!=(!rightSide&&!titled?rail-track:full))throw new Exception("right");
-                    }
+                    if(!new Rectangle(0,0,full,height).Contains(row.Close))throw new Exception("out of bounds");
+                    bool leftOfIcon=position==1||position==0&&rightSide;
+                    if(leftOfIcon!=(row.Close.Right<=row.Icon.Left))throw new Exception("wrong side");
+                    if(position==0&&titled&&(rightSide?row.Title.Right>row.Close.Left:row.Title.Left<row.Close.Right))
+                        throw new Exception("title on wrong side of X");
+                    if(position==1&&row.Close.Left!=(rightSide&&!titled?rx+track:0))throw new Exception("left");
+                    if(position==2&&row.Close.Right!=(!rightSide&&!titled?rail-track:full))throw new Exception("right");
                     readingCases++;
                 }
             }
         }
-        Check(readingCases==38880,"Reading / both docks, titles, compact rail, groups, geometry and scrollbar in 38880 combinations");
+        Check(readingCases==38880,"Reading / both docks, titles, compact rail, shared group and window geometry and scrollbar in 38880 combinations");
         Check(inkCases==60,"Reading / actual in-memory title and cross pixels, clipping, 5 scale factors, both docks, 3 placements");
         var before=left.Close;before.Offset(-1800,500);
         var dot=new Point(before.Left+2,before.Y+2);
@@ -528,12 +640,31 @@ static class ShelfChecks {
         var info=FileVersionInfo.GetVersionInfo(assembly.Location);
         try {
             Check(WindowCatalog.IncludeProcess(42,41)&&!WindowCatalog.IncludeProcess(41,41)&&!WindowCatalog.IncludeProcess(0,41),"Separate settings process eligible, shelf and zero excluded");
-            Check(info.ProductVersion=="1.1.3"&&info.FileVersion=="1.1.3.0"&&info.FileDescription==ReleasePolicy.Name,"Release / file and product versions");
-            Check(assembly.GetType("WindowShelf.ShelfStartup")==null&&assembly.GetType("WindowShelf.SideTests")==null,"Release / scheduler and interactive fixture classes absent");
-            Check(ReleasePolicy.Data("fixture")==Path.Combine("fixture","WindowShelf")&&ReleasePolicy.Instance.EndsWith("WindowShelfPrototype"),"Release / stable data and mutex");
+            Check(info.ProductVersion=="1.1.4"&&info.FileVersion=="1.1.4.0"&&info.FileDescription==ShelfPolicy.Name,"Stable / file and product versions");
+            foreach(var scale in new[]{1.0,1.25,1.5,1.75,2.0,2.5,3.0}){
+                foreach(var available in new[]{350,400,490,500,720,768,1024,1080,1440,2160,3840}){
+                    int width=PageLayout.InitialExtent(available,scale,1056,500,32);
+                    int height=PageLayout.InitialExtent(available,scale,770,400,36);
+                    if(width>available||height>available||width>1056*scale+0.5||height>770*scale+0.5||
+                        width<Math.Min(500*scale,available)-0.5||height<Math.Min(400*scale,available)-0.5)
+                        throw new Exception("window outside work area");
+                }
+                Check(true,"Settings / initial bounds at scale "+scale);
+            }
+            var shelfBounds=new Rectangle(0,0,275,1440);
+            var overflowBounds=new Rectangle(92,1057,194,194);
+            Check(Native.WaitForOverflow(true,true,true,shelfBounds,overflowBounds),"Overflow / second chevron click defers raise");
+            Check(!Native.WaitForOverflow(true,true,false,shelfBounds,overflowBounds),"Overflow / normal popup remains above taskbar");
+            Check(!Native.WaitForOverflow(false,true,true,shelfBounds,overflowBounds),"Overflow / restore on hide");
+            Check(!Native.WaitForOverflow(true,false,true,shelfBounds,overflowBounds),"Overflow / unrelated process");
+            Check(!Native.WaitForOverflow(true,true,true,new Rectangle(0,-1440,275,1440),overflowBounds),"Overflow / separate monitor");
+            Check(!Native.WaitForOverflow(true,true,true,new Rectangle(0,0,92,1440),overflowBounds),"Overflow / adjacent rail");
+            Check(Native.WaitForOverflow(true,true,true,new Rectangle(2285,0,275,1440),new Rectangle(2274,1057,194,194)),"Overflow / right edge");
+            Check(assembly.GetType("WindowShelf.ShelfStartup")==null&&assembly.GetType("WindowShelf.SideTests")==null,"Stable / scheduler and interactive fixture classes absent");
+            Check(ShelfPolicy.Data("fixture")==Path.Combine("fixture","WindowShelf")&&ShelfPolicy.Instance.EndsWith("WindowShelfPrototype"),"Stable / dedicated data and mutex");
             Groups();Search();Pages();Settings();Shell();Deck();Modes();Navigation();
-            ReadingLayout();
-            var report=new{product=info.ProductVersion,tests=passed,passed=passed.Count,footerCases=footerRuns,pagingCases=pageRuns,readingCases=readingCases,paintCases=inkCases,desktop=false};
+            ReadingLayout();Performance();DockedControls();
+            var report=new{product=info.ProductVersion,tests=passed,passed=passed.Count,footerCases=footerRuns,dockCases=dockCases,pagingCases=pageRuns,readingCases=readingCases,paintCases=inkCases,desktop=false};
             File.WriteAllText(Path.Combine(dir,"results.json"),json.Serialize(report),new UTF8Encoding(false));
             Console.WriteLine("PASS "+passed.Count+" checks; "+pageRuns+" paging, "+footerRuns+" footer scenarios");return 0;
         } catch(Exception e){Console.Error.WriteLine("After "+passed.Count+" checks: "+e);return 1;}

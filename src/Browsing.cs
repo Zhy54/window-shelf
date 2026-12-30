@@ -73,7 +73,7 @@ partial class ShelfForm {
         if(e.Button!=MouseButtons.Left||!track.Contains(e.Location))return false;
         var thumb=viewport.Thumb(track,S(24));
         grip=thumb.Contains(e.Location)?e.Y-thumb.Top:thumb.Height/2;
-        thumbDrag=true;Capture=true;down=-1;pressedClose=pressedWindowId=null;
+        thumbDrag=true;Capture=true;down=-1;pressedClose=null;pressedWindowId=null;
         ScrollTo(viewport.Drag(e.Y,track,thumb.Height,grip));Invalidate();return true;
     }
     protected override void OnMouseCaptureChanged(EventArgs e) {
